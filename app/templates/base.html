@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>
+        {% block title %}Academy Server Configuration Generator{% endblock %}
+    </title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+</head>
+
+<body>
+
+    <!-- Application Header -->
+    <header>
+        <div class="container">
+            <h1>Academy Server Configuration Generator</h1>
+            <p>Infrastructure Configuration Management</p>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="container" aria-label="Main navigation">
+            <div id="menubar">
+                <ul class="nav-menu">
+
+                    <!-- Available to all visitors -->
+                    <li>
+                        <a href="{{ url_for('generic.show_mainpage') }}">
+                            Home
+                        </a>
+                    </li>
+
+                    {% if current_user.is_authenticated %}
+
+                        <!-- Future application functions -->
+                        <!--
+                        <li>
+                            <a href="#">Academies</a>
+                        </li>
+
+                        <li>
+                            <a href="#">Generate Configuration</a>
+                        </li>
+
+                        <li>
+                            <a href="#">Configuration History</a>
+                        </li>
+                        -->
+
+                        <!-- Admin and Engineer functionality -->
+                        {% if current_user.role in ['admin', 'engineer'] %}
+
+                            <!-- Future review functionality -->
+                            <!--
+                            <li>
+                                <a href="#">Review Configurations</a>
+                            </li>
+                            -->
+
+                        {% endif %}
+
+                        <!-- Administrator functionality -->
+                        {% if current_user.role == 'admin' %}
+
+                            <!-- Future administration functionality -->
+                            <!--
+                            <li>
+                                <a href="#">User Management</a>
+                            </li>
+                            -->
+
+                        {% endif %}
+
+                        <!-- Account Navigation -->
+                        <li class="dropdown">
+                            <button class="dropbtn">
+                                My Account
+                            </button>
+
+                            <div class="dropdown-content">
+
+                                <span class="account-info">
+                                    {{ current_user.email }}
+                                </span>
+
+                                <span class="account-info">
+                                    Role: {{ current_user.role|capitalize }}
+                                </span>
+
+                                <!-- Logout uses POST -->
+                                <form
+                                    action="{{ url_for('auth.logout') }}"
+                                    method="POST"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    >
+
+                                    <button
+                                        type="submit"
+                                        class="logout-button"
+                                    >
+                                        Logout
+                                    </button>
+                                </form>
+
+                            </div>
+                        </li>
+
+                    {% else %}
+
+                        <!-- Unauthenticated visitors -->
+                        <li>
+                            <a href="{{ url_for('auth.login') }}">
+                                Login
+                            </a>
+                        </li>
+
+                    {% endif %}
+
+                </ul>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+
+        <!-- Flask Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% if messages %}
+
+                {% for category, message in messages %}
+
+                    <div
+                        class="alert alert-{{ category }}"
+                        role="alert"
+                    >
+                        {{ message }}
+                    </div>
+
+                {% endfor %}
+
+            {% endif %}
+
+        {% endwith %}
+
+        <!-- Page content supplied by child templates -->
+        {% block content %}{% endblock %}
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="container">
+        <p>
+            Academy Server Configuration Generator
+        </p>
+    </footer>
+
+</body>
+</html>

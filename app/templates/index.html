@@ -1,15 +1,66 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Academy Server Configuration Portal</title>
-  </head>
-  <body>
-    <main>
-      <h1>Academy Server Configuration Portal</h1>
-      <p>A toolset to generate validated Powershell configuration code for Servers.</p>
-      <p>Using fictional data for development and assessment.</p>
-    </main>
-  </body>
-</html>
+
+{% extends "base.html" %}
+
+{% block title %}Welcome | Academy Server Configuration Generator{% endblock %}
+
+{% block content %}
+
+<section class="page-panel">
+
+    <h2>Academy Server Configuration Generator</h2>
+
+    <p class="lead">
+        A centralised application for generating consistent,
+        validated PowerShell server configuration scripts
+        across academy environments.
+    </p>
+
+    <p>
+        The application is being developed as part of the
+        Software Engineering and DevOps module, using
+        fictional data for development and assessment.
+    </p>
+
+    <h3>Application Objectives</h3>
+
+    <ul class="feature-list">
+        <li>Standardise infrastructure configuration.</li>
+        <li>Reduce manual configuration errors.</li>
+        <li>Generate PowerShell scripts from reusable templates.</li>
+        <li>Introduce configuration review and approval.</li>
+        <li>Maintain an auditable history of generated configurations.</li>
+    </ul>
+
+    <p class="text-muted">
+        This is a development application.
+        Generated configurations are intended for
+        download and review, not automatic deployment.
+    </p>
+
+    {% if not current_user.is_authenticated %}
+
+        <div class="page-actions">
+            <a
+                href="{{ url_for('auth.login') }}"
+                class="btn btn-primary"
+            >
+                Login to Continue
+            </a>
+        </div>
+
+    {% else %}
+
+        <div class="page-actions">
+            <a
+                href="{{ url_for('generic.home') }}"
+                class="btn btn-primary"
+            >
+                Open Application
+            </a>
+        </div>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

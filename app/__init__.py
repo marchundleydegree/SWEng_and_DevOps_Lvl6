@@ -4,6 +4,7 @@
 import sys
 import os
 import logging
+import click
 
 #Add project root to Python path (required to allow import from sibling directories in directory structure)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,27 +12,96 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Import required items to work with data and other app items
 from flask import Flask, render_template, request, url_for
+from flask_login import LoginManager
+from flask_wtf.csrf import CSRFProtect
+from database.dbconfig import db, configure_database
+from database.models import User
 
 #Create an instance of the app
 app = Flask(__name__)
 
+# Initialise csrf
+csrf = CSRFProtect(app)
 
-# Endregion app setup
+#environment variable approach, defaults to string if not found
+SECRET_KEY = os.environ.get('SECRET_KEY', 'Not-very-secret-key-change-in-production')
+app.config['SECRET_KEY'] = SECRET_KEY
+
+# Public account registration disabled by default
+app.config['ALLOW_REGISTRATION'] = (os.environ.get('ALLOW_REGISTRATION', 'false').lower() == 'true')
+
+# Session security
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = (os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true')
+
+
+# Initialise database
+# Must happen before dabatabse operations
+configure_database(app)
+
+
+# Initialise Flask-login
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'auth.login' #redirect here if not logged in
+login_manager.login_message = 'Please log in to access this page'
+login_manager.login_message_category = 'info'
+
+# Placeholder until a User database model is implemented
+@login_manager.user_loader
+def load_user(user_id):
+    try:
+        return db.session.get(User, int(user_id))
+    except (ValueError, TypeError):
+        return None
+# endregion app setup
+
 
 # region app routes
 
 #import routes after app creation to prevent circular imports
-#from app import routes
-
 # Import Routes for application
 from app.routes.generic_routes import generic_bp
 app.register_blueprint(generic_bp)
 
+# Register authentication routes
+from app.routes.auth_routes import auth_bp
+app.register_blueprint(auth_bp, url_prefix="/auth")
+
 # endregion app routes
+
+# region database commands
+@app.cli.command("init-db")
+def init_db_command():
+    """Create any missing database tables."""
+    from app.database_init import init_database
+    init_database(seed=False)
+    click.echo("Database initialisation complete.")
+
+
+@app.cli.command("seed-db")
+def seed_db_command():
+    """Populate demonstration users."""
+    from app.database_init import init_database
+    try:
+        result = init_database(seed=True)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo(
+        f"Seeding complete: "
+        f"{result['created']} created, "
+        f"{result['skipped']} skipped."
+    )
+
+# endregion database commands
+
 
 #added for Gunicorn to run (on Render hosting) - includes database seeding if required
 application = app
 
-#region main app runner
+# region main app runner
 if __name__ =='__main__':
     app.run(debug=True)
+
+# endregion main app runner

@@ -1,0 +1,90 @@
+
+{% extends "base.html" %}
+
+{% block title %}Home | Academy Server Configuration Generator{% endblock %}
+
+{% block content %}
+
+<section class="page-panel">
+
+    <h2>Application Home</h2>
+
+    <p class="lead">
+        Welcome to the Academy Server Configuration Generator.
+    </p>
+
+    <div class="info-panel">
+
+        <h3>Current Session</h3>
+
+        <dl class="details-list">
+
+            <dt>Logged in as</dt>
+            <dd>{{ current_user.email }}</dd>
+
+            <dt>Assigned Role</dt>
+            <dd>{{ current_user.role|capitalize }}</dd>
+
+            <dt>Account Status</dt>
+            <dd>
+                {% if current_user.enabled %}
+                    <span class="status status-success">Active</span>
+                {% else %}
+                    <span class="status status-danger">Disabled</span>
+                {% endif %}
+            </dd>
+
+        </dl>
+
+    </div>
+
+    <h3>Application Functions</h3>
+
+    <p>
+        The following functions are planned for
+        development as part of this project:
+    </p>
+
+    <ul class="feature-list">
+        <li>Academy management and configuration data.</li>
+        <li>PowerShell configuration script generation.</li>
+        <li>Configuration review and approval.</li>
+        <li>Configuration version tracking and history.</li>
+        <li>Role-based access to application functions.</li>
+    </ul>
+
+    <div class="alert alert-info">
+        The application is currently under development.
+        Additional functionality will become available
+        as development progresses.
+    </div>
+
+    {% if current_user.role == 'admin' %}
+
+        <p class="text-muted">
+            Administrator access is enabled.
+            User management features will be introduced
+            in a later development stage.
+        </p>
+
+    {% elif current_user.role == 'engineer' %}
+
+        <p class="text-muted">
+            Engineer access is enabled.
+            Configuration management functionality
+            will be introduced in a later development stage.
+        </p>
+
+    {% elif current_user.role == 'technician' %}
+
+        <p class="text-muted">
+            Technician access is enabled.
+            Configuration generation functionality
+            will be introduced in a later development stage.
+        </p>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}
