@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Academy Details</h2>
+
+<p><strong>Name:</strong> {{ academy.academy_name }}</p>
+<p><strong>Defining Octet:</strong> {{ academy.second_octet }}</p>
+<p>
+    <strong>Status:</strong>
+    {% if academy.enabled %}Enabled{% else %}Disabled{% endif %}
+</p>
+<p><strong>Created:</strong> {{ academy.created_at }}</p>
+
+<a href="{{ url_for('academy.edit_academies', id=academy.academy_id) }}" class="btn btn-edit">Edit</a>
+
+<a href="{{ url_for(academy.list_academies') }}" class="btn">Back to Academies</a>
+{% endblock %}

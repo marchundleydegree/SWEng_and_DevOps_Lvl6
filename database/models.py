@@ -10,6 +10,7 @@ from database.dbconfig import db
 
 
 class User(UserMixin, db.Model):
+
     __tablename__ = "users"
 
     id = db.Column(
@@ -79,3 +80,45 @@ class User(UserMixin, db.Model):
 
     def __repr__(self):
         return f"<User {self.email}>"
+
+
+class Academy(db.Model):
+    __tablename__ = "academies"
+
+    academy_id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    academy_name = db.Column(
+    db.String(255),
+        nullable=False
+    )
+
+    second_octet = db.Column(
+        db.Integer,
+        unique=True,
+        nullable=False
+    )
+
+    enabled = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True
+    )
+
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "second_octet >= 1 AND second_octet <=254",
+            name="check_academy_second_octet_range"
+        ),
+    )
+
+    def __repr__(self):
+        return f"<Academy {self.academy_name}>"

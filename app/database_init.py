@@ -25,7 +25,7 @@ def init_database(seed=False):
     """
 
     # Import models to register tables
-    from database.models import User
+    from database.models import User, Academy
 
     if not check_tables_exist():
         print("Creating database tables...")

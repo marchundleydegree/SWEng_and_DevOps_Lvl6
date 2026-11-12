@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Add a New Academy</h2>
+
+<form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="academy_name">Academy Name (required):</label>
+    <input type="text" id="academy_name" name="academy_name" required>
+
+    <label for="second_octet">Defining Octet:</label>
+    <input type="number" id="second_octet" name="second_octet" min="1" max="254" step="1" required>
+    <small>Once assigned, this identifier cannot be changed or re-used</small>
+
+    <button type="submit" class="btn btn-primary">Add Academy</button>
+</form>
+{% endblock %}

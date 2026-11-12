@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>All Academies</h2>
+
+{% if academies %}
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Defining Octet</th>
+            <th>Creation Date</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for academy in academies %}
+        <tr>
+            <td>{{ academy.academy_id }}</td>
+            <td><a href="{{ url_for('academy.academy_detail', id=academy.academy_id) }}">{{ academy.academy_name }}</a></td>
+            <td>{{ academy.second_octet }}</td>
+            <td>{{ academy.created_at }}</td>
+            <td>
+                <a href="{{url_for('academy.edit_academies', id=academy.academy_id) }}" class="btn btn-edit">Edit</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No Academies yet.<a href="{{ url_for('academy.create_academies') }}"> Add one!</a></p>
+{% endif %}
+{% endblock %}
+
