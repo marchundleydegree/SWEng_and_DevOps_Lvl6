@@ -490,6 +490,16 @@ textarea {
     color: #721C24;
 }
 
+.status-enabled {
+    color: #166534;
+    font-weight: 600;
+}
+
+.status-disabled {
+    color: #991b1b;
+    font-weight: 600;
+}
+
 
 /* ========================================
    Alerts and Flash Messages

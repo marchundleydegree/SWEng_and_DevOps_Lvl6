@@ -11,6 +11,8 @@
             <th>Name</th>
             <th>Defining Octet</th>
             <th>Creation Date</th>
+            <th>Status</th>
+            <th>Actions</th>
         </tr>
     </thead>
     <tbody>
@@ -20,6 +22,11 @@
             <td><a href="{{ url_for('academy.academy_detail', id=academy.academy_id) }}">{{ academy.academy_name }}</a></td>
             <td>{{ academy.second_octet }}</td>
             <td>{{ academy.created_at }}</td>
+            <td>
+                <span class="{{ 'status-enabled' if academy.enabled else 'status-disabled' }}">
+                    {{ "Enabled" if academy.enabled else "Disabled" }}
+                </span>
+            </td>
             <td>
                 <a href="{{url_for('academy.edit_academies', id=academy.academy_id) }}" class="btn btn-edit">Edit</a>
             </td>
