@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Deactivate Academy</h2>
+
+{% if academy.enabled %}
+    <p>Deactivate {{ academy.academy_name }}?</p>
+    <p>Its defining octet {{ academy.second_octet }} will remain assigned.</p>
+
+    <form method="POST" action="{{ url_for('academy.deactivate_academy', id=academy.academy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn">Confirm deactivation</button>
+    </form>
+{% else %}
+    <p>This academy is already deactivated.</p>
+{% endif %}
+
+<a href="{{ url_for('academy.academy_detail', id=academy.academy_id) }}" class="btn">Cancel</a>
+{% endblock %}

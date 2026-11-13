@@ -123,3 +123,145 @@ def test_database_rejects_out_of_range_and_duplicate(client, app, invalid_octet)
         records = db.session.scalars(db.select(Academy)).all()
         assert len(records) == 1
         assert records[0].second_octet == 70
+
+
+def test_deactivate_confirm_cancel_and_reactivate(client, app):
+    assert login(client).status_code == 302
+    assert create_academy(client, "Status test", "80").status_code == 302
+    original = academy_record(app, 80)
+    academy_id = original["id"]
+    detail = f"/academies/{academy_id}"
+    deactivate = f"{detail}/deactivate"
+    reactivate = f"{detail}/reactivate"
+
+    # Opening confirmation and returning to detail do not deactivate it.
+    confirmation = client.get(deactivate)
+    assert confirmation.status_code == 200
+    assert b"Confirm deactivation" in confirmation.data
+    assert b"Cancel" in confirmation.data
+    assert client.get(detail).status_code == 200
+    assert academy_record(app, 80)["enabled"] is True
+
+    token = csrf_token(client, deactivate)
+    assert client.post(deactivate, data={"csrf_token": token}).status_code == 302
+    disabled = academy_record(app, 80)
+    assert disabled["id"] == academy_id
+    assert disabled["octet"] == 80
+    assert disabled["enabled"] is False
+
+    # The identifier cannot be reused while the academy is inactive.
+    assert create_academy(client, "Duplicate", "80").status_code == 400
+    assert academy_record(app, 80)["id"] == academy_id
+
+    token = csrf_token(client, detail)
+    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
+    restored = academy_record(app, 80)
+    assert restored["id"] == academy_id
+    assert restored["octet"] == 80
+    assert restored["enabled"] is True
+
+
+@pytest.mark.parametrize("role", ["engineer", "technician"])
+@pytest.mark.parametrize("action", ["deactivate", "reactivate"])
+def test_non_admin_cannot_change_academy_status(client, app, role, action):
+    from database.dbconfig import db
+    from database.models import Academy
+
+    # Prepare the applicable starting state in the isolated database.
+    initially_enabled = action == "deactivate"
+    with app.app_context():
+        academy = Academy(
+            academy_name="Permissions test", second_octet=81, enabled=initially_enabled
+        )
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+    assert login(client, role).status_code == 302
+    # The signed-in home page contains the CSRF-protected logout form.
+    token = csrf_token(client, "/")
+    response = client.post(
+        f"/academies/{academy_id}/{action}", data={"csrf_token": token}
+    )
+    assert response.status_code == 403
+    assert academy_record(app, 81)["enabled"] == initially_enabled
+
+
+@pytest.mark.parametrize("action", ["deactivate", "reactivate"])
+def test_anonymous_cannot_change_academy_status(client, app, action):
+    from database.dbconfig import db
+    from database.models import Academy
+
+    initially_enabled = action == "deactivate"
+    with app.app_context():
+        academy = Academy(
+            academy_name="Anonymous test", second_octet=82, enabled=initially_enabled
+        )
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+    # Provide a valid token so the test checks authentication, not just CSRF.
+    token = csrf_token(client, "/auth/login")
+    response = client.post(
+        f"/academies/{academy_id}/{action}", data={"csrf_token": token}
+    )
+    assert response.status_code == 302
+    assert "/auth/login" in response.headers["Location"]
+    assert academy_record(app, 82)["enabled"] == initially_enabled
+
+
+@pytest.mark.parametrize("action", ["deactivate", "reactivate"])
+def test_status_change_requires_csrf(client, app, action):
+    from database.dbconfig import db
+    from database.models import Academy
+
+    initially_enabled = action == "deactivate"
+    with app.app_context():
+        academy = Academy(
+            academy_name="CSRF test", second_octet=83, enabled=initially_enabled
+        )
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+    assert login(client).status_code == 302
+    response = client.post(f"/academies/{academy_id}/{action}")
+    assert response.status_code == 400
+    assert academy_record(app, 83)["enabled"] == initially_enabled
+
+
+def test_repeated_status_requests_do_not_toggle(client, app):
+    assert login(client).status_code == 302
+    assert create_academy(client, "Repeat test", "84").status_code == 302
+    academy_id = academy_record(app, 84)["id"]
+    detail = f"/academies/{academy_id}"
+    deactivate = f"{detail}/deactivate"
+    reactivate = f"{detail}/reactivate"
+
+    token = csrf_token(client, deactivate)
+    assert client.post(deactivate, data={"csrf_token": token}).status_code == 302
+    assert client.post(deactivate, data={"csrf_token": token}).status_code == 302
+    assert academy_record(app, 84)["enabled"] is False
+
+    token = csrf_token(client, detail)
+    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
+    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
+    assert academy_record(app, 84)["enabled"] is True
+
+
+def test_reactivate_get_does_not_change_state(client, app):
+    assert login(client).status_code == 302
+    assert create_academy(client, "GET test", "85").status_code == 302
+    academy_id = academy_record(app, 85)["id"]
+    response = client.get(f"/academies/{academy_id}/reactivate")
+    assert response.status_code == 405
+    assert academy_record(app, 85)["enabled"] is True
+
+
+@pytest.mark.parametrize("action", ["deactivate", "reactivate"])
+def test_status_change_unknown_academy_returns_404(client, action):
+    assert login(client).status_code == 302
+    token = csrf_token(client, "/")
+    response = client.post(f"/academies/999999/{action}", data={"csrf_token": token})
+    assert response.status_code == 404

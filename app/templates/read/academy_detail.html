@@ -14,4 +14,15 @@
 <a href="{{ url_for('academy.edit_academies', id=academy.academy_id) }}" class="btn btn-edit">Edit</a>
 
 <a href="{{ url_for('academy.list_academies') }}" class="btn">Back to Academies</a>
+
+{% if academy.enabled %}
+    <a href="{{ url_for('academy.deactivate_academy', id=academy.academy_id) }}" class="btn">
+        Deactivate academy
+    </a>
+{% else %}
+    <form method="POST" action="{{ url_for('academy.reactivate_academy', id=academy.academy_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn">Reactivate academy</button>
+    </form>
+{% endif %}
 {% endblock %}

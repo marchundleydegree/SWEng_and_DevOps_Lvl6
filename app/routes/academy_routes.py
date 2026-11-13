@@ -119,3 +119,35 @@ def academy_detail(id):
     academy = db.get_or_404(Academy, id)
 
     return render_template("read/academy_detail.html", academy=academy)
+
+@academy_bp.route("/<int:id>/deactivate", methods=["GET", "POST"])
+@login_required
+@admin_required
+def deactivate_academy(id):
+    academy = db.get_or_404(Academy, id)
+
+    if request.method == "POST":
+        if academy.enabled:
+            academy.enabled = False
+            db.session.commit()
+            flash("Academy deactivated.", "success")
+        else:
+            flash("Academy is already deactivated.", "info")
+        return redirect(url_for("academy.academy_detail", id=academy.academy_id))
+
+    return render_template("update/confirm_deactivate_academy.html", academy=academy)
+
+
+@academy_bp.route("/<int:id>/reactivate", methods=["POST"])
+@login_required
+@admin_required
+def reactivate_academy(id):
+    academy = db.get_or_404(Academy, id)
+
+    if not academy.enabled:
+        academy.enabled = True
+        db.session.commit()
+        flash("Academy reactivated.", "success")
+    else:
+        flash("Academy is already active.", "info")
+    return redirect(url_for("academy.academy_detail", id=academy.academy_id))
