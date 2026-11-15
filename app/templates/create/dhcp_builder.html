@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>DHCP scope builder</h2>
+
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+<form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="site_octet">Fictional site identifier for preview</label>
+    <input id="site_octet" name="site_octet" type="number" min="1" max="254"
+           value="{{ site_octet }}" required>
+
+    <div id="scope-rows">
+        {% for row in rows %}
+        <fieldset class="scope-row">
+            <legend>Scope request</legend>
+            <label>Scope name <input name="scope_name" type="text" value="{{ row.name }}" required></label>
+            <label>Starting third octet <input name="start_octet" type="number" min="0" max="255" value="{{ row.start_octet }}" required></label>
+            <label>Client addresses required <input name="client_count" type="number" min="1" max="65536" value="{{ row.client_count }}" required></label>
+            <label>Lease duration in days <input name="lease_days" type="number" min="1" max="36500" value="{{ row.lease_days }}" required></label>
+            <button type="button" class="remove-scope">Remove scope</button>
+        </fieldset>
+        {% endfor %}
+    </div>
+    <button type="button" id="add-scope">Add another scope</button>
+    <button type="submit" class="btn btn-primary">Calculate preview</button>
+</form>
+
+<template id="scope-row-template">
+    <fieldset class="scope-row">
+        <legend>Scope request</legend>
+        <label>Scope name <input name="scope_name" type="text" required></label>
+        <label>Starting third octet <input name="start_octet" type="number" min="0" max="255" required></label>
+        <label>Client addresses required <input name="client_count" type="number" min="1" max="65536" required></label>
+        <label>Lease duration in days <input name="lease_days" type="number" min="1" max="36500" required></label>
+        <button type="button" class="remove-scope">Remove scope</button>
+    </fieldset>
+</template>
+
+{% if plan is not none %}
+<h3>Calculated preview</h3>
+{% for group in plan %}
+<h4>{{ group.name }}</h4>
+<p>Requested: {{ group.requested_clients }}; calculated leaseable capacity: {{ group.total_leaseable_capacity }};
+   lease: {{ group.lease_days }} days; superscope: {{ 'Yes' if group.superscope_required else 'No' }}.</p>
+<p>DNS: {{ group.dns_servers|join(', ') }}; domain: {{ group.dns_domain }}</p>
+<div class="table-container"><table>
+    <thead><tr><th>Network</th><th>Pool</th><th>Gateway</th><th>DNS exclusions</th><th>Capacity</th></tr></thead>
+    <tbody>{% for scope in group.scopes %}
+        <tr><td>{{ scope.network }}</td><td>{{ scope.start_range }} – {{ scope.end_range }}</td>
+            <td>{{ scope.gateway }}</td><td>{{ scope.excluded_dns|join(', ') or 'None' }}</td>
+            <td>{{ scope.leaseable_capacity }}</td></tr>
+    {% endfor %}</tbody>
+</table></div>
+{% endfor %}
+{% endif %}
+
+<script>
+const scopeRows = document.getElementById('scope-rows');
+const scopeTemplate = document.getElementById('scope-row-template');
+document.getElementById('add-scope').addEventListener('click', () => {
+    if (scopeRows.querySelectorAll('.scope-row').length < 20) {
+        scopeRows.appendChild(scopeTemplate.content.cloneNode(true));
+    }
+});
+scopeRows.addEventListener('click', (event) => {
+    if (event.target.matches('.remove-scope') && scopeRows.querySelectorAll('.scope-row').length > 1) {
+        event.target.closest('.scope-row').remove();
+    }
+});
+</script>
+{% endblock %}

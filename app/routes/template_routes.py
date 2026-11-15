@@ -90,3 +90,55 @@ def create_template():
         return render_template("create/create_template_version.html"), 503
 
     return render_template("create/create_template_version.html")
+
+
+@template_bp.route("/dhcp-builder", methods=["GET", "POST"])
+@login_required
+@admin_required
+def dhcp_builder():
+    from app.operations.dhcp_plan import build_scope_plan
+
+    rows = [{"name": "", "start_octet": "", "client_count": "", "lease_days": ""}]
+    site_octet = ""
+    plan = None
+    error = None
+
+    if request.method == "POST":
+        site_octet = request.form.get("site_octet", "").strip()
+        names = request.form.getlist("scope_name")
+        starts = request.form.getlist("start_octet")
+        counts = request.form.getlist("client_count")
+        leases = request.form.getlist("lease_days")
+
+        try:
+            if not (1 <= len(names) <= 20 and len(names) == len(starts) == len(counts) == len(leases)):
+                raise ValueError("Supply between 1 and 20 complete scope rows.")
+
+            rows = [
+                {"name": name, "start_octet": start, "client_count": count, "lease_days": lease}
+                for name, start, count, lease in zip(names, starts, counts, leases)
+            ]
+
+            def number(value, label):
+                value = value.strip()
+                if len(value) > 5 or not value.isascii() or not value.isdecimal():
+                    raise ValueError(f"{label} must be a whole number.")
+                return int(value)
+
+            requests = [
+                {
+                    "name": row["name"],
+                    "start_octet": number(row["start_octet"], "Starting third octet"),
+                    "client_count": number(row["client_count"], "Client addresses"),
+                    "lease_days": number(row["lease_days"], "Lease days"),
+                }
+                for row in rows
+            ]
+            plan = build_scope_plan(number(site_octet, "Site identifier"), requests)
+        except ValueError as exc:
+            error = str(exc)
+
+    return render_template(
+        "create/dhcp_builder.html", rows=rows, site_octet=site_octet,
+        plan=plan, error=error,
+    ), 400 if error else 200
