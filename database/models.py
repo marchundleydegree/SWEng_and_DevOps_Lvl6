@@ -134,6 +134,9 @@ class TemplateVersion(db.Model):
     version = db.Column(db.Integer, nullable=False)
     body = db.Column(db.Text, nullable=False)
     creator_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="draft")
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    approved_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(
         db.DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -148,6 +151,16 @@ class TemplateVersion(db.Model):
             name="check_template_type_key",
         ),
         db.CheckConstraint("length(body) > 0", name="check_template_body_not_empty"),
+                db.CheckConstraint(
+            "status IN ('draft', 'approved')",
+            name="check_template_status",
+        ),
+        db.CheckConstraint(
+            "(status = 'draft' AND reviewer_id IS NULL AND approved_at IS NULL) OR "
+            "(status = 'approved' AND reviewer_id IS NOT NULL AND "
+            "reviewer_id <> creator_id AND approved_at IS NOT NULL)",
+            name="check_template_approval_details",
+        ),
     )
 
 
