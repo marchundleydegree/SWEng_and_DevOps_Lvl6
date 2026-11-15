@@ -265,3 +265,71 @@ def test_status_change_unknown_academy_returns_404(client, action):
     token = csrf_token(client, "/")
     response = client.post(f"/academies/999999/{action}", data={"csrf_token": token})
     assert response.status_code == 404
+
+def test_persisted_academy_identifier_cannot_change_via_orm(client, app):
+    from database.dbconfig import db
+    from database.models import Academy
+
+    with app.app_context():
+        academy = Academy(academy_name="Permanent identifier test", second_octet=90)
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+        academy.second_octet = 91
+        with pytest.raises(IntegrityError, match="academy identifier is immutable"):
+            db.session.commit()
+        db.session.rollback()
+
+        db.session.expire_all()
+        assert db.session.get(Academy, academy_id).second_octet == 90
+
+
+def test_persisted_academy_identifier_cannot_change_via_sql(client, app):
+    from sqlalchemy import text
+    from database.dbconfig import db
+    from database.models import Academy
+
+    with app.app_context():
+        academy = Academy(academy_name="Direct SQL test", second_octet=90)
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+        with pytest.raises(IntegrityError, match="academy identifier is immutable"):
+            db.session.execute(
+                text("UPDATE academies SET second_octet = :octet WHERE academy_id = :id"),
+                {"octet": 91, "id": academy_id},
+            )
+            db.session.commit()
+        db.session.rollback()
+
+        db.session.expire_all()
+        assert db.session.get(Academy, academy_id).second_octet == 90
+
+
+def test_academy_other_fields_and_same_identifier_can_be_updated(client, app):
+    from sqlalchemy import text
+    from database.dbconfig import db
+    from database.models import Academy
+
+    with app.app_context():
+        academy = Academy(academy_name="Before", second_octet=90, enabled=True)
+        db.session.add(academy)
+        db.session.commit()
+        academy_id = academy.academy_id
+
+        # Exercise a same-value SQL assignment as well as permitted changes.
+        db.session.execute(
+            text("UPDATE academies SET second_octet = :octet WHERE academy_id = :id"),
+            {"octet": 90, "id": academy_id},
+        )
+        academy.academy_name = "After"
+        academy.enabled = False
+        db.session.commit()
+        db.session.expire_all()
+
+        stored = db.session.get(Academy, academy_id)
+        assert (stored.academy_name, stored.second_octet, stored.enabled) == (
+            "After", 90, False
+        )

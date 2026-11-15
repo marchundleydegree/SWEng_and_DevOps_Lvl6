@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from sqlalchemy import DDL, event
 
 from flask_login import UserMixin
 from werkzeug.security import (
@@ -122,3 +123,45 @@ class Academy(db.Model):
 
     def __repr__(self):
         return f"<Academy {self.academy_name}>"
+
+event.listen(
+    Academy.__table__,
+    "after_create",
+    DDL("""
+        CREATE TRIGGER academy_identifier_immutable
+        BEFORE UPDATE OF second_octet ON academies
+        FOR EACH ROW
+        WHEN OLD.second_octet IS NOT NEW.second_octet
+        BEGIN
+            SELECT RAISE(ABORT, 'academy identifier is immutable');
+        END
+    """).execute_if(dialect="sqlite"),
+)
+
+event.listen(
+    Academy.__table__,
+    "after_create",
+    DDL("""
+        CREATE OR REPLACE FUNCTION public.portal_test_guard_academy_identifier()
+        RETURNS trigger AS $$
+        BEGIN
+            IF OLD.second_octet IS DISTINCT FROM NEW.second_octet THEN
+                RAISE EXCEPTION 'academy identifier is immutable'
+                    USING ERRCODE = '23514';
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+    """).execute_if(dialect="postgresql"),
+)
+
+event.listen(
+    Academy.__table__,
+    "after_create",
+    DDL("""
+        CREATE TRIGGER academy_identifier_immutable
+        BEFORE UPDATE OF second_octet ON academies
+        FOR EACH ROW
+        EXECUTE FUNCTION public.portal_test_guard_academy_identifier()
+    """).execute_if(dialect="postgresql"),
+)
