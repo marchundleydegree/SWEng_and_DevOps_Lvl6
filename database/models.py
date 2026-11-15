@@ -124,6 +124,33 @@ class Academy(db.Model):
     def __repr__(self):
         return f"<Academy {self.academy_name}>"
 
+
+class TemplateVersion(db.Model):
+    __tablename__ = "template_versions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    # Internal lowercase type key, for example "dhcp", "hyper-v", or "dns".
+    template_type = db.Column(db.String(64), nullable=False)
+    version = db.Column(db.Integer, nullable=False)
+    body = db.Column(db.Text, nullable=False)
+    creator_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        db.UniqueConstraint("template_type", "version", name="uq_template_type_version"),
+        db.CheckConstraint("version >= 1", name="check_template_version_positive"),
+        db.CheckConstraint(
+            "length(template_type) BETWEEN 1 AND 64 AND template_type = lower(template_type)",
+            name="check_template_type_key",
+        ),
+        db.CheckConstraint("length(body) > 0", name="check_template_body_not_empty"),
+    )
+
+
 event.listen(
     Academy.__table__,
     "after_create",
