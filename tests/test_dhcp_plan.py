@@ -37,9 +37,22 @@ def test_dns_addresses_reduce_server_scope_capacity(app):
         "10.7.1.0/24", "10.7.2.0/24"
     ]
     assert plan["scopes"][0]["excluded_dns"] == ["10.7.1.10", "10.7.1.11"]
-    assert plan["scopes"][0]["leaseable_capacity"] == 251
+    assert plan["scopes"][0]["excluded_standard_hosts"] == ["10.7.1.40", "10.7.1.45"]
+    assert plan["scopes"][0]["leaseable_capacity"] == 249
     assert plan["scopes"][1]["excluded_dns"] == []
-    assert plan["total_leaseable_capacity"] == 504
+    assert plan["scopes"][1]["excluded_standard_hosts"] == []
+    assert plan["total_leaseable_capacity"] == 502
+
+def test_standard_host_exclusions_reduce_one_scope_to_249(app):
+    from app.operations.dhcp_plan import build_scope_plan
+
+    plan = build_scope_plan(7, [request("Server", 1, 249)])[0]
+    assert len(plan["scopes"]) == 1
+    scope = plan["scopes"][0]
+    assert scope["excluded_dns"] == ["10.7.1.10", "10.7.1.11"]
+    assert scope["excluded_standard_hosts"] == ["10.7.1.40", "10.7.1.45"]
+    assert scope["leaseable_capacity"] == 249
+    assert scope["gateway"] == "10.7.1.254"
 
 
 def test_one_scope_is_enough_at_capacity_boundary(app):

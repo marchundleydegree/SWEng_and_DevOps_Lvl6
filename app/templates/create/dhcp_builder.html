@@ -45,10 +45,11 @@
    lease: {{ group.lease_days }} days; superscope: {{ 'Yes' if group.superscope_required else 'No' }}.</p>
 <p>DNS: {{ group.dns_servers|join(', ') }}; domain: {{ group.dns_domain }}</p>
 <div class="table-container"><table>
-    <thead><tr><th>Network</th><th>Pool</th><th>Gateway</th><th>DNS exclusions</th><th>Capacity</th></tr></thead>
+    <thead><tr><th>Network</th><th>Pool</th><th>Gateway</th><th>DNS exclusions</th><th>Standard Host Exclusions</th><th>Capacity</th></tr></thead>
     <tbody>{% for scope in group.scopes %}
         <tr><td>{{ scope.network }}</td><td>{{ scope.start_range }} – {{ scope.end_range }}</td>
             <td>{{ scope.gateway }}</td><td>{{ scope.excluded_dns|join(', ') or 'None' }}</td>
+            <td>{{ scope.excluded_standard_hosts|join(', ') or 'None' }}</td>
             <td>{{ scope.leaseable_capacity }}</td></tr>
     {% endfor %}</tbody>
 </table></div>

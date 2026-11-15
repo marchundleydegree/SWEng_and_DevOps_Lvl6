@@ -22,6 +22,12 @@ def build_scope_plan(site_octet, requests):
         IPv4Address(f"10.{site_octet}.1.10"),
         IPv4Address(f"10.{site_octet}.1.11"),
     )
+
+    # Add exclusions for required hosts per site (caching/static devices etc.)
+    standard_hosts = (
+        IPv4Address(f"10.{site_octet}.1.40"),
+        IPv4Address(f"10.{site_octet}.1.45"),
+    )
     occupied = set()
     result = []
 
@@ -50,7 +56,12 @@ def build_scope_plan(site_octet, requests):
             pool_end = network.network_address + 253
             gateway = network.network_address + 254
             excluded_dns = [address for address in dns_servers if pool_start <= address <= pool_end]
-            capacity = 253 - len(excluded_dns)
+            excluded_standard_hosts = [
+                address for address in standard_hosts if pool_start <= address <= pool_end
+            ]
+            # Count a duplicate only once if future policies use the same address.
+            all_excluded = set(excluded_dns) | set(excluded_standard_hosts)
+            capacity = 253 - len(all_excluded)            
             scopes.append({
                 "network": str(network),
                 "scope_id": str(network.network_address),
@@ -59,6 +70,7 @@ def build_scope_plan(site_octet, requests):
                 "end_range": str(pool_end),
                 "gateway": str(gateway),
                 "excluded_dns": [str(address) for address in excluded_dns],
+                "excluded_standard_hosts": [str(address) for address in excluded_standard_hosts],
                 "leaseable_capacity": capacity,
             })
             remaining -= capacity
