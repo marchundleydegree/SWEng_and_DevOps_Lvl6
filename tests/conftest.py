@@ -1,6 +1,7 @@
 import re
 import sys
-
+import os
+from sqlalchemy import inspect, text
 import pytest
 
 
@@ -9,16 +10,25 @@ TEST_PASSWORD = "fictional-test-password-123"
 
 @pytest.fixture(scope="session")
 def app():
-    # The current application configures its database at import time.
-    # Refuse to reuse a previously imported app with an unknown database.
+    # Database selection must precede the module-level app import.
     if "app" in sys.modules:
         pytest.fail(
             "The application was imported before the test database was configured. "
             "Use a shared app fixture or app factory before combining test suites."
         )
 
+    backend = os.environ.get("TEST_DATABASE_BACKEND", "sqlite")
+    if backend not in ("sqlite", "postgres"):
+        pytest.fail("TEST_DATABASE_BACKEND must be sqlite or postgres")
+
+    # Fixed test-only destination: never read a development or live DATABASE_URL.
+    postgres_url = (
+        "postgresql+psycopg2://portal_test:portal_test_password@"
+        "127.0.0.1:55432/portal_disposable_test"
+    )
+
     with pytest.MonkeyPatch.context() as env:
-        env.setenv("DATABASE_URL", "sqlite://")
+        env.setenv("DATABASE_URL", "sqlite://" if backend == "sqlite" else postgres_url)
         env.setenv("SECRET_KEY", "sprint-1-test-key-not-for-production")
         env.setenv("ALLOW_REGISTRATION", "false")
         env.setenv("SESSION_COOKIE_SECURE", "false")
@@ -26,16 +36,33 @@ def app():
         from app import app as application
         from database.dbconfig import db
 
-        application.config.update(
-            TESTING=True,
-            WTF_CSRF_ENABLED=True,
-        )
+        application.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
 
-        # Never run create_all/drop_all against a non-test database.
         with application.app_context():
             url = db.engine.url
-            if url.drivername != "sqlite" or url.database not in (None, "", ":memory:"):
-                pytest.fail("Refusing to run: database is not in-memory SQLite")
+            if backend == "sqlite":
+                if url.drivername != "sqlite" or url.database not in (None, "", ":memory:"):
+                    pytest.fail("Refusing to run: database is not in-memory SQLite")
+                print("Test database: in-memory SQLite")
+            else:
+                if (
+                    url.drivername != "postgresql+psycopg2"
+                    or url.host != "127.0.0.1"
+                    or url.port != 55432
+                    or url.database != "portal_disposable_test"
+                    or url.username != "portal_test"
+                    or url.query
+                ):
+                    pytest.fail("Refusing to run: unexpected PostgreSQL test destination")
+                with db.engine.connect() as connection:
+                    database, role = connection.execute(
+                        text("SELECT current_database(), current_user")
+                    ).one()
+                    if (database, role) != ("portal_disposable_test", "portal_test"):
+                        pytest.fail("Refusing to run: unexpected connected database or role")
+                    if inspect(connection).get_table_names(schema="public"):
+                        pytest.fail("Refusing to run: disposable test schema is not empty")
+                print("Test database: disposable PostgreSQL / portal_disposable_test")
 
         yield application
 
