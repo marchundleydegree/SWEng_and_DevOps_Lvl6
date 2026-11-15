@@ -72,6 +72,9 @@ app.register_blueprint(auth_bp, url_prefix="/auth")
 from app.routes.academy_routes import academy_bp
 app.register_blueprint(academy_bp, url_prefix="/academies")
 
+from app.routes.template_routes import template_bp
+app.register_blueprint(template_bp, url_prefix="/template-versions")
+
 # endregion app routes
 
 # region database commands

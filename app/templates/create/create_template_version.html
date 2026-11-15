@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Create template draft</h2>
+<form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="template_type">Template type</label>
+    <input id="template_type" name="template_type" maxlength="64" required>
+    <small>Use letters, numbers and hyphens, for example DHCP or Hyper-V.</small>
+    <label for="body">Template content</label>
+    <textarea id="body" name="body" required></textarea>
+    <p>The system assigns a version. A different administrator or engineer must approve it before use.</p>
+    <button type="submit" class="btn btn-primary">Create draft</button>
+</form>
+<p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
+{% endblock %}
