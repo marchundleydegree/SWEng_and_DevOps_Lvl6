@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Users</h2>
+<p>Read-only view of user accounts.</p>
+{% if users %}
+<div class="table-container">
+    <table>
+        <thead>
+            <tr><th>Email</th><th>Role</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+        {% for user in users %}
+            <tr>
+                <td>{{ user.email }}</td>
+                <td>{{ user.role|capitalize }}</td>
+                <td>
+                    <span class="{{ 'status-enabled' if user.enabled else 'status-disabled' }}">
+                        {{ 'Enabled' if user.enabled else 'Disabled' }}
+                    </span>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p>No user accounts found.</p>
+{% endif %}
+{% endblock %}

@@ -67,14 +67,9 @@
 
                         <!-- Administrator functionality -->
                         {% if current_user.role == 'admin' %}
-
-                            <!-- Future administration functionality -->
-                            <!--
-                            <li>
-                                <a href="#">User Management</a>
-                            </li>
-                            -->
-
+                            <li><a href="{{ url_for('users.list_users') }}">Users</a></li>
+                            <li><a href="{{ url_for('academy.list_academies') }}">Academies</a></li>
+                            <li><a href="{{ url_for('template_versions.list_templates') }}">Templates</a></li>
                         {% endif %}
 
                         <!-- Account Navigation -->
