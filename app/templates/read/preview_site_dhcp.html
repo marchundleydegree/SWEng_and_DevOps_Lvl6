@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Site configuration preview — approved DHCP template revision {{ record.version }}</h2>
+<p>Administrator preview. This script is not approved for technician release.</p>
+{% if problem %}<p role="alert">{{ problem }}</p>{% endif %}
+{% if academies %}
+<form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="academy_id">Enabled academy</label>
+    <select id="academy_id" name="academy_id" required>
+        <option value="">Choose an academy</option>
+        {% for item in academies %}
+        <option value="{{ item.academy_id }}"{% if selected == (item.academy_id | string) %} selected{% endif %}>
+            {{ item.academy_name }} (site octet {{ item.second_octet }})
+        </option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Generate site preview</button>
+</form>
+{% else %}<p>No enabled academies are available.</p>{% endif %}
+<p><a href="{{ url_for('template_versions.view_dhcp_template', template_id=record.id) }}">Back to DHCP template</a></p>
+
+{% if plan %}
+<h3>Network plan — {{ academy.academy_name }}</h3>
+<p>Confirm that gateway addressing, DHCP relay and ACL coverage are in place for each subnet before any rollout.</p>
+<div class="table-container"><table>
+    <thead><tr><th>Scope / VLAN</th><th>Network</th><th>Gateway</th><th>DHCP pool</th>
+        <th>Exclusions</th><th>Lease</th><th>Superscope</th></tr></thead>
+    <tbody>
+    {% for scope in plan.scopes %}
+        <tr><td>{{ scope.name }} / {{ scope.vlan }}</td><td>{{ scope.network }}</td>
+            <td>{{ scope.gateway }}</td><td>{{ scope.start }}–{{ scope.end }}</td>
+            <td>{% for start, end in scope.exclusions %}{{ start }}{% if start != end %}–{{ end }}{% endif %}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</td>
+            <td>{{ scope.lease_days }} days</td><td>{{ scope.superscope | default('None') }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table></div>
+<h3><label for="site-powershell">Generated PowerShell</label></h3>
+<p>The script preflights the explicitly selected server and creates scopes inactive. It does not configure the network equipment.</p>
+<textarea id="site-powershell" readonly rows="18" cols="100" spellcheck="false">{{ script }}</textarea>
+<p><button type="button" id="copy-site-powershell">Copy PowerShell</button> <span id="copy-status" role="status"></span></p>
+<script>
+document.getElementById('copy-site-powershell').addEventListener('click', async () => {
+    const output = document.getElementById('site-powershell');
+    const status = document.getElementById('copy-status');
+    try {
+        await navigator.clipboard.writeText(output.value);
+        status.textContent = 'Copied.';
+    } catch {
+        output.focus();
+        output.select();
+        status.textContent = 'Text selected. Use your copy shortcut.';
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

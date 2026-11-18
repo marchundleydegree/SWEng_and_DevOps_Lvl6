@@ -1,0 +1,18 @@
+{% macro relative(value) -%}{{ value | replace('${SITE_OCTET}', 'x') }}{%- endmacro %}
+{% for group in groups %}
+<h4>{{ group.name }} · VLAN {{ group.vlan_id }}</h4>
+<p>{{ group.requested_clients }} requested · {{ group.total_leaseable_capacity }} usable ·
+   {{ group.lease_days }} days{% if group.superscope_required %} · {{ group.name }} superscope{% endif %}</p>
+<div class="table-container"><table>
+    <thead><tr><th>Network</th><th>DHCP pool</th><th>Gateway</th><th>Exclusions</th><th>Usable</th></tr></thead>
+    <tbody>{% for scope in group.scopes %}
+        <tr>
+            <td>{{ relative(scope.network) }}</td>
+            <td>{{ relative(scope.start_range) }}–{{ relative(scope.end_range) }}</td>
+            <td>{{ relative(scope.gateway) }}</td>
+            <td>{{ relative((scope.excluded_dns + scope.excluded_standard_hosts) | join(', ')) or 'None' }}</td>
+            <td>{{ scope.leaseable_capacity }}</td>
+        </tr>
+    {% endfor %}</tbody>
+</table></div>
+{% endfor %}

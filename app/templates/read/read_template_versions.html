@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>Template versions</h2>
-<p><a href="{{ url_for('template_versions.create_template') }}">Create template draft</a></p>
-<p><a href="{{ url_for('template_versions.dhcp_builder') }}">Preview DHCP scope builder</a></p>
+<p><a href="{{ url_for('template_versions.new_dhcp_template') }}">Create DHCP draft</a></p>
+<p><a href="{{ url_for('template_versions.create_template') }}">Create other template draft</a></p>
 {% if templates %}
 <table>
     <thead><tr><th>Type</th><th>Version</th><th>Status</th><th>Created</th></tr></thead>
     <tbody>
     {% for item in templates %}
-        <tr><td>{{ item.template_type }}</td><td>{{ item.version }}</td>
+        <tr><td>{% if item.template_type == 'dhcp' %}
+                    <a href="{{ url_for('template_versions.view_dhcp_template', template_id=item.id) }}">{{ item.template_type }}</a>
+                {% else %}{{ item.template_type }}{% endif %}</td><td>{{ item.version }}</td>
             <td>{{ item.status }}</td><td>{{ item.created_at }}</td></tr>
     {% endfor %}
     </tbody>

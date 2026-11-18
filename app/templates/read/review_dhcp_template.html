@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+{% if record %}
+<h2>Review DHCP template revision {{ record.version }}</h2>
+<p>Created by user {{ record.creator_id }}. Review this exact JSON before approving it for site generation.</p>
+<pre>{{ record.body }}</pre>
+<form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="original_token" value="{{ stamp }}">
+    <button type="submit" class="btn btn-primary">Approve this template revision</button>
+</form>
+<p><a href="{{ url_for('template_versions.dhcp_review_queue') }}">Back to review queue</a></p>
+{% else %}
+<h2>DHCP template review queue</h2>
+<ul>
+    {% for draft in drafts %}
+    <li><a href="{{ url_for('template_versions.review_dhcp_template', template_id=draft.id) }}">Review DHCP revision {{ draft.version }}</a></li>
+    {% else %}<li>No eligible DHCP drafts to review.</li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

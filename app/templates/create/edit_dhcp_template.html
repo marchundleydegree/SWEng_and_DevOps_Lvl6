@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% macro vlan_row(row, error='') %}
+<fieldset class="vlan-row">
+    <legend>VLAN request</legend>
+    <label>Name <input name="name" value="{{ row.name }}" maxlength="60" required></label>
+    <label>VLAN ID <input name="vlan_id" type="number" min="1" max="4094" value="{{ row.vlan_id }}" required></label>
+    <label>Required DHCP leases <input name="client_count" type="number" min="1" max="64768" value="{{ row.client_count }}" required></label>
+    <label>Lease duration
+        <select name="lease_days" required>
+            <option value="">Choose days</option>
+            {% for days in lease_choices %}
+            <option value="{{ days }}"{% if row.lease_days == (days | string) %} selected{% endif %}>{{ days }} days</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Starting third octet <span class="octet-requirement">(optional)</span>
+        <input name="start_octet" type="number" min="0" max="255" value="{{ row.start_octet }}" data-octet-mode="{{ 'manual' if row.start_octet != '' else 'auto' }}">
+        <small class="octet-source">Defaults to the VLAN ID if suitable value; edit to override.</small>
+    </label>
+    <small class="address-hint">10.x.y.z</small>
+    <p class="row-error" aria-live="polite"{% if not error %} hidden{% endif %}>{{ error }}</p>
+    <button type="button" class="remove-vlan">Remove VLAN</button>
+</fieldset>
+{% endmacro %}
+{% block content %}
+<style>
+    input[name="start_octet"].octet-derived {border-inline-start: 0.25rem solid #287568;}
+    input[name="start_octet"][required] {border: 2px solid #b42318;}
+</style>
+<h2>{{ {'new': 'Create DHCP draft', 'edit': 'Edit DHCP draft', 'revise': 'Create new DHCP revision'}[mode] }}</h2>
+<p><code>x</code> is the academy’s site octet. It is filled in when generating a site configuration.</p>
+{% if problem %}<p class="alert alert-danger" role="alert">{{ problem }}</p>{% endif %}
+<form id="dhcp-editor" method="post" data-max-rows="{{ max_rows }}" data-preview="{{ url_for('template_versions.preview_dhcp_template') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if stamp %}<input type="hidden" name="original_token" value="{{ stamp }}">{% endif %}
+    <div id="vlan-rows">
+        {% for row in rows %}{{ vlan_row(row, errors.get(loop.index0, '')) }}{% endfor %}
+    </div>
+    <button type="button" id="add-vlan">Add VLAN</button>
+    <button type="submit" class="btn btn-primary">Save draft</button>
+</form>
+<p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
+<h3>Template preview</h3>
+<p id="preview-status" role="status"></p>
+<div id="dhcp-preview">{% include 'create/_dhcp_template_preview.html' %}</div>
+<template id="vlan-row-template">{{ vlan_row({'name': '', 'vlan_id': '', 'client_count': '', 'lease_days': '', 'start_octet': ''}) }}</template>
+<script>
+(() => {
+    const form = document.getElementById('dhcp-editor');
+    const rows = document.getElementById('vlan-rows');
+    const preview = document.getElementById('dhcp-preview');
+    const status = document.getElementById('preview-status');
+    const add = document.getElementById('add-vlan');
+    const limit = Number(form.dataset.maxRows);
+    if (!Number.isInteger(limit) || limit < 1) {
+        throw new Error('Invalid DHCP editor row limit');
+    }
+
+    let timer, controller, latest = 0;
+
+
+function syncOctet(row) {
+    const vlan = row.querySelector('[name="vlan_id"]');
+    const octet = row.querySelector('[name="start_octet"]');
+    const source = row.querySelector('.octet-source');
+    const vlanId = vlan.valueAsNumber;
+    const validVlan = vlan.validity.valid && Number.isInteger(vlanId);
+    const needsOverride = validVlan && vlanId > 255;
+    const automatic = octet.dataset.octetMode === 'auto';
+    const derived = automatic && validVlan && !needsOverride;
+
+    if (automatic) octet.value = derived ? String(vlanId) : '';
+    octet.required = needsOverride;
+    row.querySelector('.octet-requirement').textContent = needsOverride
+       ? '(Required)' : '(Optional)';
+    octet.classList.toggle('octet-derived', derived);
+    source.textContent = derived ? 'Auto-derived from VLAN ID. Edit to override.'
+        : !automatic ? 'Manual override. Clear to use the VLAN default when available.'
+        : needsOverride ? 'Manual entry required: VLAN IDs above 255 cannot be used as an octet.'
+        : 'Enter a VLAN ID to derive the starting octet.';
+
+    const third = octet.validity.valid ? octet.valueAsNumber : NaN;
+    row.querySelector('.address-hint').textContent = Number.isInteger(third)
+        ? `Starting network: 10.x.${third}.0/24` : '10.x.y.z';
+}
+
+// One entry per VLAN in DOM order, including blank automatic entries.
+// Fires for both new FormData(form) in preview and the native form submission.
+form.addEventListener('formdata', ({ formData }) => {
+    formData.delete('start_octet');
+    for (const octet of rows.querySelectorAll('[name="start_octet"]')) {
+        formData.append('start_octet', octet.dataset.octetMode === 'manual' ? octet.value : '');
+    }
+});
+
+    function schedulePreview() {
+        clearTimeout(timer);
+        controller?.abort();
+        const sequence = ++latest;
+        preview.replaceChildren();
+        const currentRows = [...rows.querySelectorAll('.vlan-row')];
+        add.disabled = currentRows.length >= limit;
+        for (const row of currentRows) {
+            row.querySelector('.remove-vlan').disabled = currentRows.length <= 1;
+            syncOctet(row);
+            const error = row.querySelector('.row-error');
+            error.textContent = '';
+            error.hidden = true;
+        }
+        if (!form.checkValidity()) {
+            status.textContent = 'Complete the VLAN rows to see the updated plan.';
+            return;
+        }
+        status.textContent = 'Updating preview…';
+        timer = setTimeout(async () => {
+            controller = new AbortController();
+            try {
+                const response = await fetch(form.dataset.preview, {
+                    method: 'POST', body: new FormData(form), signal: controller.signal,
+                });
+                if (sequence !== latest) return;
+                if (!response.headers.get('Content-Type')?.includes('application/json')) {
+                    throw new Error('Preview response was not JSON');
+                }
+                const data = await response.json();
+                if (sequence !== latest) return;
+                for (const [index, message] of Object.entries(data.errors || {})) {
+                    const error = currentRows[index]?.querySelector('.row-error');
+                    if (error) {
+                        error.textContent = message;
+                        error.hidden = false;
+                    }
+                }
+                status.textContent = response.ok ? 'Preview updated.'
+                    : (data.problem || 'Correct the highlighted VLAN rows.');
+                // Only insert the same-origin Jinja partial; its template autoescapes user strings.
+                if (response.ok) preview.innerHTML = data.html;
+            } catch (error) {
+                if (error.name !== 'AbortError' && sequence === latest) {
+                    status.textContent = 'Preview unavailable. Check your session or try editing again.';
+                }
+            }
+        }, 300);
+    }
+
+    rows.querySelectorAll('.vlan-row').forEach(syncOctet);
+
+    rows.addEventListener('input', (event) => {
+        const input = event.target;
+        if (input.matches('[name="start_octet"]')) {
+            input.dataset.octetMode = input.value === '' && !input.validity.badInput ? 'auto' : 'manual';
+        }
+        schedulePreview();
+    });
+    rows.addEventListener('change', schedulePreview);
+    add.addEventListener('click', () => {
+        if (rows.children.length >= limit) return;
+        rows.appendChild(document.getElementById('vlan-row-template').content.cloneNode(true));
+        rows.lastElementChild.querySelector('[name="name"]').focus();
+        schedulePreview();
+    });
+    rows.addEventListener('click', (event) => {
+        if (event.target.matches('.remove-vlan') && rows.children.length > 1) {
+            event.target.closest('.vlan-row').remove();
+            schedulePreview();
+        }
+    });
+})();
+</script>
+{% endblock %}

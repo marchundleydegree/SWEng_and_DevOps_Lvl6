@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>Create template draft</h2>
+<p>For DHCP, <a href="{{ url_for('template_versions.new_dhcp_template') }}">use the structured DHCP editor</a>.</p>
 <form method="POST">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="template_type">Template type</label>

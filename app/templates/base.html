@@ -55,14 +55,7 @@
 
                         <!-- Admin and Engineer functionality -->
                         {% if current_user.role in ['admin', 'engineer'] %}
-
-                            <!-- Future review functionality -->
-                            <!--
-                            <li>
-                                <a href="#">Review Configurations</a>
-                            </li>
-                            -->
-
+                            <li><a href="{{ url_for('template_versions.dhcp_review_queue') }}">DHCP template reviews</a></li>
                         {% endif %}
 
                         <!-- Administrator functionality -->

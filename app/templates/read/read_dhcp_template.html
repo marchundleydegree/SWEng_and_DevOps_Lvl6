@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>DHCP template · revision {{ record.version }} · {{ record.status }}</h2>
+{% if structured and record.status == 'draft' %}
+<p><a href="{{ url_for('template_versions.edit_dhcp_template', template_id=record.id) }}">Edit draft</a></p>
+
+{% elif structured and record.status == 'approved' %}
+<p><a href="{{ url_for('template_versions.preview_site_dhcp', template_id=record.id) }}">Generate Site configuration preview</a></p>
+<p><a href="{{ url_for('template_versions.revise_dhcp_template', template_id=record.id) }}">Create new revision</a></p>
+{% else %}
+<p>This template cannot be edited by the structured editor. <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create a structured DHCP draft</a>.</p>
+{% endif %}
+<pre>{{ record.body }}</pre>
+<p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
+{% endblock %}
