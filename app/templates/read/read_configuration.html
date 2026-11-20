@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Site configuration #{{ candidate.id }} — {{ candidate.status|capitalize }}</h2>
+<p>Academy: {{ candidate.provenance.academy_name }} (site octet {{ candidate.provenance.site_octet }})</p>
+<p>Template: {{ candidate.provenance.template_type|upper }} revision {{ candidate.provenance.template_version }}</p>
+<p>Template change reason: {{ candidate.provenance.template_change_reason or '—' }}</p>
+<p>Submitted by user {{ candidate.submitter_id }} at {{ display_utc(candidate.created_at) }} UTC.</p>
+{% if candidate.decided_at %}
+<p>Decision recorded by user {{ candidate.reviewer_id }} at {{ display_utc(candidate.decided_at) }} UTC.</p>
+{% endif %}
+{% if candidate.rejection_reason %}<p>Rejection reason: {{ candidate.rejection_reason }}</p>{% endif %}
+{% if candidate.applied_at %}
+<p>Applied confirmation: user {{ candidate.applied_by_id }}, {{ display_utc(candidate.applied_at) }} UTC.</p>
+{% endif %}
+
+{% if current_user.role in ['admin', 'engineer'] %}
+    <h3>Stored PowerShell</h3>
+    <pre>{{ candidate.output_text }}</pre>
+    {% if candidate.status == 'pending' and not academy_enabled %}
+    <p>Review is on hold while the academy is inactive.</p>
+    {% endif %}
+    {% if candidate.status == 'pending' and academy_enabled and current_user.id != candidate.submitter_id %}
+    <form method="post" action="{{ url_for('template_versions.decide_configuration', configuration_id=candidate.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="rejection-reason">Rejection reason (required for rejection)</label>
+        <input id="rejection-reason" name="rejection_reason" maxlength="240">
+        <button type="submit" name="decision" value="approved">Approve configuration</button>
+        <button type="submit" name="decision" value="rejected">Reject configuration</button>
+    </form>
+    {% endif %}
+{% elif current_user.role == 'technician' %}
+    <p><a href="{{ url_for('template_versions.download_configuration', configuration_id=candidate.id) }}">Download reviewed PowerShell</a></p>
+    {% if not candidate.applied_at %}
+    <form method="post" action="{{ url_for('template_versions.mark_configuration_applied', configuration_id=candidate.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label><input type="checkbox" name="applied_confirmed" value="yes" required>
+            I applied this configuration version to the listed academy.
+        </label>
+        <button type="submit">Mark applied</button>
+    </form>
+    {% endif %}
+{% endif %}
+{% endblock %}

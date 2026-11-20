@@ -133,6 +133,7 @@ class TemplateVersion(db.Model):
     template_type = db.Column(db.String(64), nullable=False)
     version = db.Column(db.Integer, nullable=False)
     body = db.Column(db.Text, nullable=False)
+    change_reason = db.Column(db.String(240), nullable=True)
     creator_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     status = db.Column(db.String(16), nullable=False, default="draft")
     reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
@@ -160,6 +161,44 @@ class TemplateVersion(db.Model):
             "(status = 'approved' AND reviewer_id IS NOT NULL AND "
             "reviewer_id <> creator_id AND approved_at IS NOT NULL)",
             name="check_template_approval_details",
+        ),
+    )
+
+
+class Configuration(db.Model):
+    __tablename__ = "configurations"
+
+    id = db.Column(db.Integer, primary_key=True)
+    academy_id = db.Column(db.Integer, db.ForeignKey("academies.academy_id"), nullable=False)
+    template_id = db.Column(db.Integer, db.ForeignKey("template_versions.id"), nullable=False)
+    submitter_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="pending")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                           default=lambda: datetime.now(timezone.utc))
+    provenance = db.Column(db.JSON, nullable=False)
+    output_text = db.Column(db.Text, nullable=False)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id", name="fk_configurations_reviewer"))
+    decided_at = db.Column(db.DateTime(timezone=True))
+    rejection_reason = db.Column(db.String(240))
+    applied_by_id = db.Column(db.Integer, db.ForeignKey("users.id", name="fk_configurations_applier"))
+    applied_at = db.Column(db.DateTime(timezone=True))
+
+    __table_args__ = (
+        db.CheckConstraint("length(output_text) > 0", name="check_configuration_output_not_empty"),
+        db.CheckConstraint(
+            "(status = 'pending' AND reviewer_id IS NULL AND decided_at IS NULL "
+            "AND rejection_reason IS NULL) OR "
+            "(status IN ('approved', 'rejected') AND reviewer_id IS NOT NULL "
+            "AND reviewer_id <> submitter_id AND decided_at IS NOT NULL AND "
+            "((status = 'approved' AND rejection_reason IS NULL) OR "
+            "(status = 'rejected' AND rejection_reason IS NOT NULL "
+            "AND length(trim(rejection_reason)) BETWEEN 1 AND 240)))",
+            name="check_configuration_decision",
+        ),
+        db.CheckConstraint(
+            "(applied_by_id IS NULL AND applied_at IS NULL) OR "
+            "(status = 'approved' AND applied_by_id IS NOT NULL AND applied_at IS NOT NULL)",
+            name="check_configuration_application",
         ),
     )
 

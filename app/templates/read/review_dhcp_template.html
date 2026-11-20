@@ -3,6 +3,7 @@
 {% if record %}
 <h2>Review DHCP template revision {{ record.version }}</h2>
 <p>Created by user {{ record.creator_id }}. Review this exact JSON before approving it for site generation.</p>
+<p><strong>Update/Creation Reason:</strong> {{ record.change_reason or '—' }}</p>
 <pre>{{ record.body }}</pre>
 <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

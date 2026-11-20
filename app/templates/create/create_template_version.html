@@ -10,6 +10,9 @@
     <label for="body">Template content</label>
     <textarea id="body" name="body" required></textarea>
     <p>The system assigns a version. A different administrator or engineer must approve it before use.</p>
+    <label>Update/Creation Reason
+        <input name="change_reason" maxlength="240" required value="{{ request.form.get('change_reason', '') }}">
+    </label>
     <button type="submit" class="btn btn-primary">Create draft</button>
 </form>
 <p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>

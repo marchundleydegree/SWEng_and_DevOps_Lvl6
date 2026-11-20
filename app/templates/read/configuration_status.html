@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% macro stage(status, date, colour) %}
+<td><div class="work-stage work-{{ colour }}">
+    <strong>{{ status }}</strong>
+    {% if date %}<small>{{ display_utc(date) }}</small>{% endif %}
+</div></td>
+{% endmacro %}
+{% block content %}
+<h2 id="work-status-title">Work status</h2>
+<p>Newest submissions first. Dates and times are in UTC. Progress counts completed stages.</p>
+<div class="table-container work-table-scroll" role="region" aria-labelledby="work-status-title" tabindex="0">
+<table class="work-table">
+    <colgroup span="3"></colgroup>
+    <colgroup span="6"></colgroup>
+    <thead>
+        <tr><th scope="colgroup" colspan="3">Submission data</th><th scope="colgroup" colspan="6">Individual stages</th></tr>
+        <tr>
+            <th scope="col">ID</th><th scope="col">Submission reason</th><th scope="col">Progress</th>
+            <th scope="col">Template</th><th scope="col">Template approval</th>
+            <th scope="col">Configuration</th><th scope="col">Submitted</th>
+            <th scope="col">Configuration review</th><th scope="col">Application</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+        {% set t = row.template %}
+        {% set c = row.configuration %}
+        <tr>
+            <th scope="row">
+                {% if c %}Configuration #{{ c.id }}{% else %}Template #{{ t.id }}{% endif %}
+                {% if row.academy_name %}<small>{{ row.academy_name }}</small>{% endif %}
+                <small>{{ display_utc(row.submitted_at) }}</small>
+            </th>
+            <td class="work-reason">{{ row.reason or '—' }}</td>
+            <td>{% if row.progress is not none %}
+                <progress max="100" value="{{ row.progress }}" aria-label="Completed stages">{{ row.progress }}%</progress>
+                <span>{{ row.progress }}%</span>
+                {% else %}N/A{% endif %}
+            </td>
+            {{ stage((t.template_type|upper) ~ ' v' ~ t.version ~ (' · #' ~ t.id if c and t.id is not none else ''), t.created_at, 'green') }}
+            {% if t.status == 'approved' %}
+                {{ stage('Approved', t.approved_at, 'green') }}
+            {% elif t.status == 'rejected' %}
+                {{ stage('Rejected', t.get('rejected_at'), 'red') }}
+            {% elif t.status is none and c %}
+                {{ stage('Approved at generation · source archived', none, 'green') }}
+            {% elif t.template_type == 'dhcp' %}
+                {{ stage('Pending approval', none, 'amber') }}
+            {% else %}
+                {{ stage('No approval workflow', none, 'grey') }}
+            {% endif %}
+            {% if not c %}
+                {{ stage('Awaiting generation' if t.status == 'approved' else 'Not generated', none, 'amber' if t.status == 'approved' else 'grey') }}
+                {{ stage('Not submitted', none, 'grey') }}
+                {{ stage('Not ready', none, 'grey') }}
+                {{ stage('Not released', none, 'grey') }}
+            {% else %}
+                {{ stage('Generated #' ~ c.id, c.created_at, 'green') }}
+                {{ stage('Submitted', c.created_at, 'green') }}
+                {% if c.status == 'rejected' %}
+                    {{ stage('Rejected', c.decided_at, 'red') }}
+                    {{ stage('Not released', none, 'grey') }}
+                {% elif c.status == 'pending' %}
+                    {{ stage('Pending review' if c.academy_enabled else 'On hold · academy inactive', none, 'amber' if c.academy_enabled else 'grey') }}
+                    {{ stage('Awaiting review', none, 'grey') }}
+                {% else %}
+                    {{ stage('Approved', c.decided_at, 'green') }}
+                    {% if c.applied_at %}
+                        {{ stage('Applied', c.applied_at, 'green') }}
+                    {% elif not c.academy_enabled %}
+                        {{ stage('Academy inactive', none, 'grey') }}
+                    {% elif c.current %}
+                        {{ stage('Outstanding', none, 'amber') }}
+                    {% else %}
+                        {{ stage('Superseded', none, 'grey') }}
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+        </tr>
+    {% else %}
+        <tr><td colspan="9">No templates or configurations have been submitted.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

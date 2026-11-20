@@ -1,16 +1,17 @@
-import re
+import re, json
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for, abort
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for, abort, Response
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import aliased, load_only
 from hashlib import sha256
 from datetime import datetime, timezone
 
-from app.routes.decorators import admin_required, engineer_required
+from app.routes.decorators import admin_required, engineer_required, role_required
 from app.operations.dhcp_template import FIELDS, LEASE_CHOICES, MAX_ROWS, build_layout, editor_rows, encode_template
 from app.operations.dhcp_powershell import render_powershell, resolve_site_plan
 from database.dbconfig import db
-from database.models import Academy, TemplateVersion
+from database.models import Academy, Configuration, TemplateVersion, User
 
 
 
@@ -29,19 +30,41 @@ def is_version_conflict(error):
     )
 
 
+def display_utc(value):
+    if value is None:
+        return "—"
+    if value.utcoffset() is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def read_change_reason():
+    reason = request.form.get("change_reason", "").strip()
+    if not 1 <= len(reason) <= 240 or not reason.isprintable():
+        raise ValueError("Enter an update or creation reason of 1–240 characters on one line.")
+    return reason
+
+
 @template_bp.route("/")
 @login_required
 @admin_required
 def list_templates():
     templates = db.session.scalars(
         db.select(TemplateVersion).order_by(
-            TemplateVersion.template_type, TemplateVersion.version.desc()
+            TemplateVersion.template_type, TemplateVersion.version.desc(),
         )
     ).all()
-    return render_template("read/read_template_versions.html", templates=templates)
+    ids = {item.creator_id for item in templates}
+    ids.update(item.reviewer_id for item in templates if item.reviewer_id is not None)
+    emails = dict(db.session.execute(
+        db.select(User.id, User.email).where(User.id.in_(ids))
+    ).all())
+    return render_template(
+        "read/read_template_versions.html", templates=templates,
+        emails=emails, display_utc=display_utc,
+    )
 
-
-def save_new_template(template_type, body_for_revision):
+def save_new_template(template_type, body_for_revision, change_reason):
     creator_id = int(current_user.get_id())
     for _ in range(3):
         try:
@@ -54,6 +77,7 @@ def save_new_template(template_type, body_for_revision):
             db.session.add(TemplateVersion(
                 template_type=template_type, version=revision,
                 body=body_for_revision(revision), creator_id=creator_id, status="draft",
+                change_reason=change_reason,
             ))
             db.session.commit()
             return None
@@ -94,7 +118,12 @@ def create_template():
             flash("Enter template content.", "danger")
             return render_template("create/create_template_version.html"), 400
 
-        problem = save_new_template(template_type, lambda revision: body)
+        try:
+            change_reason = read_change_reason()
+        except ValueError as error:
+            flash(str(error), "danger")
+            return render_template("create/create_template_version.html"), 400
+        problem = save_new_template(template_type, lambda revision: body, change_reason)
         if problem:
             flash(problem, "danger")
             return render_template("create/create_template_version.html"), 503
@@ -164,8 +193,9 @@ def read_dhcp_form():
     return [dict(zip(FIELDS, values)) for values in zip(*columns)]
 
 
-def body_token(body):
-    return sha256(body.encode("utf-8")).hexdigest()
+def body_token(body, change_reason=None):
+    snapshot = json.dumps([body, change_reason], ensure_ascii=False, separators=(",", ":"))
+    return sha256(snapshot.encode("utf-8")).hexdigest()
 
 
 def dhcp_record(template_id):
@@ -177,7 +207,9 @@ def dhcp_record(template_id):
 
 def show_dhcp_editor(mode, record=None):
     original = record.body if record is not None else ""
-    stamp = body_token(original) if record is not None else ""
+    original_reason = record.change_reason if record is not None else None
+    stamp = body_token(original, original_reason) if record is not None else ""
+    change_reason = (original_reason or "") if mode == "edit" else ""
     template_id = record.id if record is not None else None
     revision = record.version if record is not None else None
     rows = editor_rows(original, revision) if record is not None else [dict.fromkeys(FIELDS, "")]
@@ -186,18 +218,21 @@ def show_dhcp_editor(mode, record=None):
 
     errors, groups, problem, status = {}, [], None, 200
     if request.method == "POST":
+        change_reason = request.form.get("change_reason", "")
         try:
             if "version" in request.form or "body" in request.form:
                 raise ValueError("Template content and revision are generated by the server.")
             rows = read_dhcp_form()
             layout, groups, errors = build_layout(rows)
+            if not errors:
+                change_reason = read_change_reason()
             if errors:
                 status = 400
             elif record is not None and request.form.get("original_token") != stamp:
                 abort(409, description="The template changed. Reload it before saving again.")
             elif mode == "edit":
                 replacement = encode_template(layout, revision)
-                if replacement != original:
+                if replacement != original or change_reason != original_reason:
                     try:
                         result = db.session.execute(
                             db.update(TemplateVersion).where(
@@ -205,7 +240,9 @@ def show_dhcp_editor(mode, record=None):
                                 TemplateVersion.template_type == "dhcp",
                                 TemplateVersion.status == "draft",
                                 TemplateVersion.body == original,
-                            ).values(body=replacement).execution_options(synchronize_session=False)
+                                TemplateVersion.change_reason == original_reason,
+                            ).values(body=replacement, change_reason=change_reason)
+                            .execution_options(synchronize_session=False)
                         )
                         if result.rowcount != 1:
                             db.session.rollback()
@@ -216,7 +253,9 @@ def show_dhcp_editor(mode, record=None):
                         current_app.logger.exception("DHCP template edit failed")
                         problem, status = "Unable to update the draft. Please try again.", 503
             else:
-                problem = save_new_template("dhcp", lambda version: encode_template(layout, version))
+                problem = save_new_template(
+                    "dhcp", lambda version: encode_template(layout, version), change_reason,
+                )
                 if problem:
                     status = 503
             if status == 200:
@@ -230,7 +269,7 @@ def show_dhcp_editor(mode, record=None):
     return render_template(
         "create/edit_dhcp_template.html", mode=mode, rows=rows, groups=groups,
         errors=errors, problem=problem, stamp=stamp, lease_choices=LEASE_CHOICES,
-        max_rows=MAX_ROWS,
+        max_rows=MAX_ROWS, change_reason=change_reason,
     ), status
 
 
@@ -286,21 +325,28 @@ def revise_dhcp_template(template_id):
     return show_dhcp_editor("revise", record)
 
 
+def eligible_dhcp_reviews(user):
+    if not user.is_authenticated or not user.enabled or user.role not in {"admin", "engineer"}:
+        return []
+    drafts = db.session.scalars(
+        db.select(TemplateVersion).where(
+            TemplateVersion.template_type == "dhcp",
+            TemplateVersion.status == "draft",
+            TemplateVersion.creator_id != user.id,
+        ).order_by(TemplateVersion.version.desc())
+    ).all()
+    return [draft for draft in drafts if editor_rows(draft.body, draft.version) is not None]
+
+
 @template_bp.get("/dhcp/review-queue")
 @login_required
 @engineer_required
 def dhcp_review_queue():
     if not current_user.enabled:
         abort(403)
-    drafts = db.session.scalars(
-        db.select(TemplateVersion).where(
-            TemplateVersion.template_type == "dhcp",
-            TemplateVersion.status == "draft",
-            TemplateVersion.creator_id != int(current_user.get_id()),
-        ).order_by(TemplateVersion.version.desc())
-    ).all()
-    drafts = [draft for draft in drafts if editor_rows(draft.body, draft.version) is not None]
-    return render_template("read/review_dhcp_template.html", drafts=drafts, record=None)
+    return render_template(
+        "read/review_dhcp_template.html", drafts=eligible_dhcp_reviews(current_user), record=None,
+    )
 
 
 @template_bp.route("/dhcp/<int:template_id>/review", methods=["GET", "POST"])
@@ -312,9 +358,10 @@ def review_dhcp_template(template_id):
     if not current_user.enabled or reviewer_id == record.creator_id:
         abort(403, description="An enabled reviewer other than the creator must approve this template.")
     original = record.body
+    original_reason = record.change_reason
     if record.status != "draft" or editor_rows(original, record.version) is None:
         abort(409, description="Only structured DHCP drafts can be approved here.")
-    stamp = body_token(original)
+    stamp = body_token(original, original_reason)
 
     if request.method == "POST":
         if request.form.get("original_token") != stamp:
@@ -327,6 +374,7 @@ def review_dhcp_template(template_id):
                     TemplateVersion.status == "draft",
                     TemplateVersion.creator_id != reviewer_id,
                     TemplateVersion.body == original,
+                    TemplateVersion.change_reason == original_reason,
                 ).values(
                     status="approved", reviewer_id=reviewer_id,
                     approved_at=datetime.now(timezone.utc),
@@ -346,10 +394,28 @@ def review_dhcp_template(template_id):
     return render_template("read/review_dhcp_template.html", record=record, stamp=stamp)
 
 
+def site_preview_snapshot(record, academy, script):
+    provenance = {
+        "academy_id": academy.academy_id,
+        "academy_name": academy.academy_name,
+        "site_octet": academy.second_octet,
+        "template_id": record.id,
+        "template_type": record.template_type,
+        "template_version": record.version,
+        "template_author_id": record.creator_id,
+        "template_change_reason": record.change_reason,
+        "template_body_sha256": sha256(record.body.encode("utf-8")).hexdigest(),
+    }
+    snapshot = json.dumps([provenance, script], sort_keys=True, ensure_ascii=False)
+    return provenance, sha256(snapshot.encode("utf-8")).hexdigest()
+
+
 @template_bp.route("/dhcp/<int:template_id>/site-preview", methods=["GET", "POST"])
 @login_required
 @admin_required
 def preview_site_dhcp(template_id):
+    if not current_user.enabled:
+        abort(403)
     record = dhcp_record(template_id)
     if (
         record.status != "approved"
@@ -365,7 +431,7 @@ def preview_site_dhcp(template_id):
     ).all()
     selected = request.form.get("academy_id", "")
     academy = next((item for item in academies if str(item.academy_id) == selected), None)
-    plan = script = problem = None
+    plan = script = problem = preview_stamp = None
     if request.method == "POST":
         if academy is None:
             problem = "Select an enabled academy."
@@ -373,11 +439,252 @@ def preview_site_dhcp(template_id):
             try:
                 plan = resolve_site_plan(record.body, record.version, academy.second_octet)
                 script = render_powershell(plan)
+                provenance, preview_stamp = site_preview_snapshot(record, academy, script)
             except ValueError as error:
                 plan = None
                 problem = str(error)
 
+        if request.form.get("intent") == "save":
+            if problem or preview_stamp is None:
+                abort(400, description=problem or "Generate a valid site preview first.")
+            if request.form.get("preview_stamp") != preview_stamp:
+                abort(409, description="The site preview changed. Generate it again before saving.")
+            candidate = Configuration(
+                academy_id=academy.academy_id, template_id=record.id,
+                submitter_id=current_user.id, status="pending",
+                provenance=provenance, output_text=script,
+            )
+            try:
+                db.session.add(candidate)
+                db.session.flush()
+                candidate_id = candidate.id
+                db.session.commit()
+            except (IntegrityError, OperationalError):
+                db.session.rollback()
+                current_app.logger.exception("Failed to save pending configuration")
+                abort(503, description="Configuration could not be saved. Generate a fresh preview and retry.")
+            flash("Site configuration saved. Pending independent review.", "success")
+            return redirect(url_for(
+                "template_versions.view_configuration", configuration_id=candidate_id,
+            ), code=303)
+
     return render_template(
         "read/preview_site_dhcp.html", record=record, academies=academies,
-        academy=academy, selected=selected, plan=plan, script=script, problem=problem,
+        academy=academy, selected=selected, plan=plan, script=script,
+        problem=problem, preview_stamp=preview_stamp,
     ), 400 if problem else 200
+
+
+def is_enabled_role(user, *roles):
+    return user.is_authenticated and user.enabled and user.role in roles
+
+
+def is_current_release():
+    newer = aliased(Configuration)
+    return (Configuration.status == "approved") & ~db.select(newer.id).where(
+        newer.academy_id == Configuration.academy_id,
+        newer.provenance["template_type"].as_string() == Configuration.provenance["template_type"].as_string(),
+        newer.id > Configuration.id,
+        newer.status == "approved",
+    ).correlate(Configuration).exists()
+
+
+def eligible_configuration_reviews(user):
+    if not is_enabled_role(user, "admin", "engineer"):
+        return []
+    return db.session.scalars(db.select(Configuration).options(
+        load_only(Configuration.id, Configuration.academy_id, Configuration.created_at),
+    ).join(Academy, Academy.academy_id == Configuration.academy_id).where(
+        Configuration.status == "pending", Configuration.submitter_id != user.id,
+        Academy.enabled.is_(True),
+    ).order_by(Configuration.created_at.desc(), Configuration.id.desc())).all()
+
+
+def outstanding_technician_work(user):
+    if not is_enabled_role(user, "technician"):
+        return []
+    return db.session.scalars(db.select(Configuration).options(
+        load_only(Configuration.id, Configuration.provenance, Configuration.decided_at),
+    ).join(Academy, Academy.academy_id == Configuration.academy_id).where(
+        Academy.enabled.is_(True), is_current_release(), Configuration.applied_at.is_(None),
+    ).order_by(Configuration.decided_at.desc(), Configuration.id.desc())).all()
+
+
+def technician_release(configuration_id):
+    row = db.session.scalar(db.select(Configuration).join(
+        Academy, Academy.academy_id == Configuration.academy_id,
+    ).where(Configuration.id == configuration_id, Academy.enabled.is_(True), is_current_release()))
+    if row is None:
+        abort(404)
+    return row
+
+
+def lock_enabled_academy(academy_id):
+    # Serialize decisions and application confirmations for the same academy.
+    # This does not change its enabled flag or permanent site identifier.
+    updated = db.session.execute(db.update(Academy).where(
+        Academy.academy_id == academy_id, Academy.enabled.is_(True),
+    ).values(enabled=Academy.enabled).execution_options(synchronize_session=False))
+    if updated.rowcount != 1:
+        db.session.rollback()
+        abort(409, description="This academy is no longer enabled.")
+
+
+@template_bp.get("/configurations/<int:configuration_id>")
+@login_required
+def view_configuration(configuration_id):
+    if is_enabled_role(current_user, "admin", "engineer"):
+        candidate = db.get_or_404(Configuration, configuration_id)
+    elif is_enabled_role(current_user, "technician"):
+        candidate = technician_release(configuration_id)
+    else:
+        abort(403)
+    academy = db.get_or_404(Academy, candidate.academy_id)
+    return render_template("read/read_configuration.html", candidate=candidate,
+                           academy_enabled=academy.enabled, display_utc=display_utc)
+
+
+@template_bp.post("/configurations/<int:configuration_id>/decision")
+@login_required
+@engineer_required
+def decide_configuration(configuration_id):
+    if not current_user.enabled:
+        abort(403)
+    candidate = db.get_or_404(Configuration, configuration_id)
+    if candidate.submitter_id == current_user.id:
+        abort(403, description="A different user must review this configuration.")
+    decision = request.form.get("decision")
+    if decision not in {"approved", "rejected"}:
+        abort(400, description="Choose Approve or Reject.")
+    reason = request.form.get("rejection_reason", "").strip() if decision == "rejected" else None
+    if decision == "rejected" and (not 1 <= len(reason) <= 240 or not reason.isprintable()):
+        abort(400, description="Enter a one-line rejection reason of 1–240 characters.")
+    try:
+        lock_enabled_academy(candidate.academy_id)
+        result = db.session.execute(db.update(Configuration).where(
+            Configuration.id == configuration_id, Configuration.status == "pending",
+            Configuration.submitter_id != current_user.id,
+        ).values(status=decision, reviewer_id=current_user.id,
+                 decided_at=datetime.now(timezone.utc), rejection_reason=reason)
+        .execution_options(synchronize_session=False))
+        if result.rowcount != 1:
+            db.session.rollback()
+            abort(409, description="This configuration has already been reviewed.")
+        db.session.commit()
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        current_app.logger.exception("Configuration decision could not be saved")
+        abort(503, description="Reload the configuration and try again.")
+    flash(f"Configuration {decision}.", "success")
+    return redirect(url_for("template_versions.view_configuration", configuration_id=configuration_id), code=303)
+
+
+@template_bp.get("/configurations/<int:configuration_id>/download")
+@login_required
+@role_required(["technician"])
+def download_configuration(configuration_id):
+    if not current_user.enabled:
+        abort(403)
+    candidate = technician_release(configuration_id)
+    return Response(candidate.output_text.encode("utf-8"), content_type="text/plain; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="configuration-{candidate.id}.ps1"',
+        "Cache-Control": "no-store",
+    })
+
+
+@template_bp.post("/configurations/<int:configuration_id>/applied")
+@login_required
+@role_required(["technician"])
+def mark_configuration_applied(configuration_id):
+    if not current_user.enabled:
+        abort(403)
+    if request.form.get("applied_confirmed") != "yes":
+        abort(400, description="Confirm that you applied this configuration version.")
+    candidate = technician_release(configuration_id)
+    try:
+        lock_enabled_academy(candidate.academy_id)
+        result = db.session.execute(db.update(Configuration).where(
+            Configuration.id == configuration_id, is_current_release(), Configuration.applied_at.is_(None),
+        ).values(applied_by_id=current_user.id, applied_at=datetime.now(timezone.utc))
+        .execution_options(synchronize_session=False))
+        if result.rowcount != 1:
+            db.session.rollback()
+            abort(409, description="This version is no longer outstanding. Reload your work list.")
+        db.session.commit()
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        current_app.logger.exception("Application confirmation could not be saved")
+        abort(503, description="Reload the work list before retrying.")
+    flash("Configuration marked applied.", "success")
+    return redirect(url_for("generic.show_mainpage"), code=303)
+
+
+@template_bp.get("/configurations/status")
+@login_required
+def configuration_status_board():
+    if not current_user.enabled:
+        abort(403)
+
+    template_columns = [
+        TemplateVersion.id, TemplateVersion.template_type, TemplateVersion.version,
+        TemplateVersion.status, TemplateVersion.created_at, TemplateVersion.approved_at,
+        TemplateVersion.change_reason,
+    ]
+    if hasattr(TemplateVersion, "rejected_at"):
+        template_columns.append(TemplateVersion.rejected_at)
+
+    templates = {
+        row["id"]: dict(row)
+        for row in db.session.execute(db.select(*template_columns)).mappings()
+    }
+    configurations = db.session.execute(db.select(
+        Configuration.id, Configuration.template_id, Configuration.provenance,
+        Configuration.status, Configuration.created_at, Configuration.decided_at,
+        Configuration.applied_at, is_current_release().label("current"),
+        Academy.enabled.label("academy_enabled"),
+    ).join(Academy, Academy.academy_id == Configuration.academy_id)).mappings()
+
+    rows = []
+    linked_template_ids = set()
+    for config in configurations:
+        snapshot = config["provenance"] or {}
+        template_id = config["template_id"]
+        template = templates.get(template_id)
+        if template is not None:
+            linked_template_ids.add(template_id)
+        else:
+            # A historical configuration can outlive its source template.
+            # Show the source snapshot without inventing historical dates.
+            template = {
+                "id": snapshot.get("template_id", template_id),
+                "template_type": snapshot.get("template_type", "—"),
+                "version": snapshot.get("template_version", "—"),
+                "created_at": None, "approved_at": None, "status": None,
+            }
+        milestones = 4 + int(config["status"] == "approved") + int(config["applied_at"] is not None)
+        rows.append({
+            "template": template, "configuration": dict(config),
+            "reason": snapshot.get("template_change_reason", template.get("change_reason")),
+            "academy_name": snapshot.get("academy_name"),
+            "submitted_at": config["created_at"], "sort_id": config["id"],
+            "progress": round(milestones * 100 / 6),
+        })
+
+    for template_id, template in templates.items():
+        if template_id not in linked_template_ids:
+            rows.append({
+                "template": template, "configuration": None,
+                "reason": template["change_reason"], "academy_name": None,
+                "submitted_at": template["created_at"], "sort_id": template_id,
+                "progress": (round((1 + int(template["status"] == "approved")) * 100 / 6)
+                             if template["template_type"] == "dhcp" else None),
+            })
+
+    def sort_key(row):
+        date = row["submitted_at"]
+        if date.utcoffset() is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return date, row["configuration"] is not None, row["sort_id"]
+
+    rows.sort(key=sort_key, reverse=True)
+    return render_template("read/configuration_status.html", rows=rows, display_utc=display_utc)

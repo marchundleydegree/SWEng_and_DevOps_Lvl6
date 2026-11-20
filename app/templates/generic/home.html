@@ -59,32 +59,20 @@
         as development progresses.
     </div>
 
-    {% if current_user.role == 'admin' %}
-
-        <p class="text-muted">
-            Administrator access is enabled.
-            User management features will be introduced
-            in a later development stage.
-        </p>
-
-    {% elif current_user.role == 'engineer' %}
-
-        <p class="text-muted">
-            Engineer access is enabled.
-            Configuration management functionality
-            will be introduced in a later development stage.
-        </p>
-
-    {% elif current_user.role == 'technician' %}
-
-        <p class="text-muted">
-            Technician access is enabled.
-            Configuration generation functionality
-            will be introduced in a later development stage.
-        </p>
-
-    {% endif %}
-
 </section>
+{% if current_user.enabled and current_user.role == 'technician' %}
+<section aria-labelledby="outstanding-heading">
+    <h2 id="outstanding-heading">Outstanding configuration work</h2>
+    <ul>
+    {% for item in nav_technician_work %}
+        <li><a href="{{ url_for('template_versions.view_configuration', configuration_id=item.id) }}">
+            Configuration #{{ item.id }} — {{ item.provenance.academy_name }}
+        </a></li>
+    {% else %}
+        <li>No outstanding configuration work.</li>
+    {% endfor %}
+    </ul>
+</section>
+{% endif %}
 
 {% endblock %}

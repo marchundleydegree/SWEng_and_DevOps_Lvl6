@@ -10,6 +10,7 @@
 {% else %}
 <p>This template cannot be edited by the structured editor. <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create a structured DHCP draft</a>.</p>
 {% endif %}
+<p><strong>Update/Creation Reason:</strong> {{ record.change_reason or '—' }}</p>
 <pre>{{ record.body }}</pre>
 <p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
 {% endblock %}

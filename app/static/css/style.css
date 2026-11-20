@@ -223,6 +223,24 @@ main.container {
     text-decoration: none;
 }
 
+.nav-disclosure { position: relative; }
+.nav-disclosure summary { padding: 14px 16px; color: #fff; cursor: pointer; }
+.nav-disclosure summary:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.nav-disclosure .nav-links {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 100%;
+    min-width: 13rem;
+    z-index: 1000;
+    background: #34404a;
+}
+.nav-disclosure .nav-links a { display: block; }
+.nav-actions summary { background: #a82020; }
+.nav-actions summary:hover { background: #801919; }
+@media (max-width: 768px) {
+    .nav-disclosure .nav-links { position: static; min-width: 0; }
+}
+
 /* Dropdown container */
 
 .dropdown-content {
@@ -572,6 +590,49 @@ footer {
     font-size: 0.85rem;
 }
 
+/* ========================================
+   Work Progress
+   ======================================== */
+
+.work-path {
+    display: flex;
+    align-items: stretch;
+    gap: 1.75rem;
+    list-style: none;
+    margin: 0 0 1rem;
+    padding: .25rem .25rem .65rem;
+    overflow-x: auto;
+}
+.work-card {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: .3rem;
+    flex: 1 0 12rem;
+    padding: .75rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+}
+.work-card + .work-card::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -1.5rem;
+    top: 50%;
+    inline-size: 1.2rem;
+    border-top: 2px solid #64748b;
+}
+
+.work-table-scroll { overflow-x: auto; }
+.work-table { min-width: 78rem; }
+.work-table th, .work-table td { vertical-align: top; }
+.work-table tbody th small, .work-stage small { display: block; margin-top: .25rem; }
+.work-reason { min-width: 10rem; max-width: 20rem; overflow-wrap: anywhere; }
+.work-table progress { display: block; width: 5rem; margin-bottom: .25rem; }
+.work-stage { min-width: 7rem; padding: .45rem .55rem; border: 1px solid currentColor; border-radius: .25rem; }
+.work-amber { background: #fff0bd; color: #624000; }
+.work-red   { background: #ffe1e1; color: #8b1c1c; }
+.work-green { background: #d9f4e2; color: #175431; }
+.work-grey  { background: #edf0f3; color: #354152; }
 
 /* ========================================
    Responsive Layout

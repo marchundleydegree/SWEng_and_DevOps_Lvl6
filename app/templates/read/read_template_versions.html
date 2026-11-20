@@ -5,13 +5,25 @@
 <p><a href="{{ url_for('template_versions.create_template') }}">Create other template draft</a></p>
 {% if templates %}
 <table>
-    <thead><tr><th>Type</th><th>Version</th><th>Status</th><th>Created</th></tr></thead>
+    <caption>Template versions — dates and times in UTC</caption>
+    <thead><tr>
+        <th>Type</th><th>Version</th><th>Update/Creation Reason</th><th>Status</th>
+        <th>Submitted by</th><th>Submission Date</th><th>Approved By</th><th>Status Date</th>
+    </tr></thead>
     <tbody>
     {% for item in templates %}
-        <tr><td>{% if item.template_type == 'dhcp' %}
-                    <a href="{{ url_for('template_versions.view_dhcp_template', template_id=item.id) }}">{{ item.template_type }}</a>
-                {% else %}{{ item.template_type }}{% endif %}</td><td>{{ item.version }}</td>
-            <td>{{ item.status }}</td><td>{{ item.created_at }}</td></tr>
+        <tr>
+            <td>{% if item.template_type == 'dhcp' %}
+                <a href="{{ url_for('template_versions.view_dhcp_template', template_id=item.id) }}">{{ item.template_type }}</a>
+                {% else %}{{ item.template_type }}{% endif %}</td>
+            <td>{{ item.version }}</td>
+            <td>{{ item.change_reason or '—' }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ emails.get(item.creator_id, '—') }}</td>
+            <td>{{ display_utc(item.created_at) }}</td>
+            <td>{{ emails.get(item.reviewer_id, '—') if item.status == 'approved' else '—' }}</td>
+            <td>{{ display_utc(item.approved_at if item.status == 'approved' else item.created_at) }}</td>
+        </tr>
     {% endfor %}
     </tbody>
 </table>

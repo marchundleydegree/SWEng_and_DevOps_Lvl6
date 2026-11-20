@@ -38,32 +38,51 @@
 
                     {% if current_user.is_authenticated %}
 
-                        <!-- Future application functions -->
-                        <!--
-                        <li>
-                            <a href="#">Academies</a>
-                        </li>
-
-                        <li>
-                            <a href="#">Generate Configuration</a>
-                        </li>
-
-                        <li>
-                            <a href="#">Configuration History</a>
-                        </li>
-                        -->
-
-                        <!-- Admin and Engineer functionality -->
-                        {% if current_user.role in ['admin', 'engineer'] %}
-                            <li><a href="{{ url_for('template_versions.dhcp_review_queue') }}">DHCP template reviews</a></li>
+                        {% if current_user.enabled and current_user.role == 'admin' %}
+                            <li><details class="nav-disclosure">
+                                <summary>Templates</summary>
+                                <div class="nav-links">
+                                    <a href="{{ url_for('template_versions.list_templates') }}">List templates</a>
+                                    <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create DHCP draft</a>
+                                    <a href="{{ url_for('template_versions.create_template') }}">Create other template draft</a>
+                                    <a href="{{ url_for('template_versions.dhcp_builder') }}">DHCP builder</a>
+                                </div>
+                            </details></li>
+                            <li><details class="nav-disclosure">
+                                <summary>Users</summary>
+                                <div class="nav-links">
+                                    <a href="{{ url_for('users.list_users') }}">List users</a>
+                                </div>
+                            </details></li>
+                            <li><details class="nav-disclosure">
+                                <summary>Academies</summary>
+                                <div class="nav-links">
+                                    <a href="{{ url_for('academy.list_academies') }}">List academies</a>
+                                    <a href="{{ url_for('academy.create_academies') }}">Add academy</a>
+                                </div>
+                            </details></li>
                         {% endif %}
 
-                        <!-- Administrator functionality -->
-                        {% if current_user.role == 'admin' %}
-                            <li><a href="{{ url_for('users.list_users') }}">Users</a></li>
-                            <li><a href="{{ url_for('academy.list_academies') }}">Academies</a></li>
-                            <li><a href="{{ url_for('template_versions.list_templates') }}">Templates</a></li>
-                        {% endif %}
+                        {% if current_user.enabled %}
+                            <li><a href="{{ url_for('template_versions.configuration_status_board') }}">Work status</a></li>
+                            {% endif %}
+                            {% set action_count = (nav_dhcp_reviews|length) + (nav_configuration_reviews|length) + (nav_technician_work|length) %}
+                            {% if action_count %}
+                                <li><details class="nav-disclosure nav-actions">
+                                    <summary>Actions ({{ action_count }})</summary>
+                                    <div class="nav-links">
+                                        {% for draft in nav_dhcp_reviews %}
+                                        <a href="{{ url_for('template_versions.review_dhcp_template', template_id=draft.id) }}">Review DHCP revision {{ draft.version }}</a>
+                                        {% endfor %}
+                                        {% for item in nav_configuration_reviews %}
+                                        <a href="{{ url_for('template_versions.view_configuration', configuration_id=item.id) }}">Review configuration #{{ item.id }}</a>
+                                        {% endfor %}
+                                        {% for item in nav_technician_work %}
+                                        <a href="{{ url_for('template_versions.view_configuration', configuration_id=item.id) }}">Apply #{{ item.id }} — {{ item.provenance.academy_name }}</a>
+                                        {% endfor %}
+                                    </div>
+                                </details></li>
+                            {% endif %}
 
                         <!-- Account Navigation -->
                         <li class="dropdown">

@@ -80,6 +80,24 @@ app.register_blueprint(user_bp, url_prefix="/users")
 
 # endregion app routes
 
+
+# Display actions only if user is eligible
+# If user is not eligible then will not run this block
+@app.context_processor
+def inject_review_navigation():
+    from flask_login import current_user
+    from app.routes.template_routes import (
+        eligible_configuration_reviews, eligible_dhcp_reviews, outstanding_technician_work,
+    )
+
+    return {
+        "nav_dhcp_reviews": eligible_dhcp_reviews(current_user),
+        "nav_configuration_reviews": eligible_configuration_reviews(current_user),
+        "nav_technician_work": outstanding_technician_work(current_user),
+    }
+# end import if user is eligible
+
+
 # region database commands
 @app.cli.command("init-db")
 def init_db_command():
@@ -102,6 +120,7 @@ def seed_db_command():
         f"{result['created']} created, "
         f"{result['skipped']} skipped."
     )
+
 
 # endregion database commands
 

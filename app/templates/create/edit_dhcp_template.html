@@ -33,6 +33,9 @@
 <form id="dhcp-editor" method="post" data-max-rows="{{ max_rows }}" data-preview="{{ url_for('template_versions.preview_dhcp_template') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if stamp %}<input type="hidden" name="original_token" value="{{ stamp }}">{% endif %}
+    <label>Update/Creation Reason
+        <input name="change_reason" maxlength="240" required value="{{ change_reason }}">
+    </label>
     <div id="vlan-rows">
         {% for row in rows %}{{ vlan_row(row, errors.get(loop.index0, '')) }}{% endfor %}
     </div>
@@ -107,7 +110,7 @@ form.addEventListener('formdata', ({ formData }) => {
             error.textContent = '';
             error.hidden = true;
         }
-        if (!form.checkValidity()) {
+        if (Array.from(rows.querySelectorAll('input, select')).some(input => !input.validity.valid)) {
             status.textContent = 'Complete the VLAN rows to see the updated plan.';
             return;
         }

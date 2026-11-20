@@ -39,6 +39,14 @@
 <p>The script preflights the explicitly selected server and creates scopes inactive. It does not configure the network equipment.</p>
 <textarea id="site-powershell" readonly rows="18" cols="100" spellcheck="false">{{ script }}</textarea>
 <p><button type="button" id="copy-site-powershell">Copy PowerShell</button> <span id="copy-status" role="status"></span></p>
+<form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="academy_id" value="{{ academy.academy_id }}">
+    <input type="hidden" name="preview_stamp" value="{{ preview_stamp }}">
+    <button type="submit" name="intent" value="save" class="btn btn-primary">
+        Save as pending configuration
+    </button>
+</form>
 <script>
 document.getElementById('copy-site-powershell').addEventListener('click', async () => {
     const output = document.getElementById('site-powershell');
