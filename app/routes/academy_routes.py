@@ -1,10 +1,10 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask import current_app, Blueprint, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
 
 from app.routes.decorators import admin_required
 from database.dbconfig import db
 from database.models import Academy
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 
 academy_bp = Blueprint("academy", __name__)
@@ -142,12 +142,36 @@ def deactivate_academy(id):
 @login_required
 @admin_required
 def reactivate_academy(id):
-    academy = db.get_or_404(Academy, id)
+    from app.routes.template_routes import queue_dhcp_reactivation_catchup
 
-    if not academy.enabled:
-        academy.enabled = True
+    try:
+        result = db.session.execute(db.update(Academy).where(
+            Academy.academy_id == id,
+            Academy.enabled.is_(False),
+        ).values(enabled=True))
+        if result.rowcount != 1:
+            db.session.rollback()
+            db.get_or_404(Academy, id)
+            flash("Academy is already active.", "info")
+            return redirect(url_for("academy.academy_detail", id=id), code=303)
+
+        academy = db.get_or_404(Academy, id)
+        outcome, revision = queue_dhcp_reactivation_catchup(academy, current_user.id)
         db.session.commit()
-        flash("Academy reactivated.", "success")
+    except ValueError:
+        db.session.rollback()
+        current_app.logger.warning("DHCP catch-up could not render for academy %s", id)
+        flash("DHCP catch-up could not be generated. The academy was not reactivated.", "danger")
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        current_app.logger.exception("Academy reactivation could not be saved for %s", id)
+        flash("Reactivation could not be saved. Reload the academy and try again.", "danger")
     else:
-        flash("Academy is already active.", "info")
-    return redirect(url_for("academy.academy_detail", id=academy.academy_id))
+        if outcome == "queued":
+            flash(f"Academy reactivated. DHCP revision {revision} queued for independent review.", "success")
+        elif outcome == "existing":
+            flash(f"Academy reactivated. A configuration for DHCP revision {revision} already exists.", "success")
+        else:
+            flash("Academy reactivated. No approved structured DHCP template is available.", "success")
+
+    return redirect(url_for("academy.academy_detail", id=id), code=303)

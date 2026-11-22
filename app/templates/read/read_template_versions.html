@@ -22,7 +22,10 @@
             <td>{{ emails.get(item.creator_id, '—') }}</td>
             <td>{{ display_utc(item.created_at) }}</td>
             <td>{{ emails.get(item.reviewer_id, '—') if item.status == 'approved' else '—' }}</td>
-            <td>{{ display_utc(item.approved_at if item.status == 'approved' else item.created_at) }}</td>
+            <td>{{ display_utc(item.rejected_at if item.status == 'rejected'
+                    else item.approved_at if item.status == 'approved' 
+                    else item.created_at) 
+                }}</td>
         </tr>
     {% endfor %}
     </tbody>

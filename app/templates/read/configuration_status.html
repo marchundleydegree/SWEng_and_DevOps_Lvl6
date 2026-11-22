@@ -1,13 +1,16 @@
 {% extends "base.html" %}
 {% macro stage(status, date, colour) %}
-<td><div class="work-stage work-{{ colour }}">
-    <strong>{{ status }}</strong>
-    {% if date %}<small>{{ display_utc(date) }}</small>{% endif %}
-</div></td>
+<td class="work-stage-cell">
+    <div class="work-stage work-{{ colour }}">
+        <strong>{{ status }}</strong>
+        {% if date %}<small>{{ display_utc(date) }}</small>{% endif %}
+    </div>
+    <span class="work-stage-arrow" aria-hidden="true">→</span>
+</td>
 {% endmacro %}
 {% block content %}
 <h2 id="work-status-title">Work status</h2>
-<p>Newest submissions first. Dates and times are in UTC. Progress counts completed stages.</p>
+<p>Newest submissions first. Dates and times are in UTC. Progress follows the workflow to closure. A rejected configuration is closed without release.</p>
 <div class="table-container work-table-scroll" role="region" aria-labelledby="work-status-title" tabindex="0">
 <table class="work-table">
     <colgroup span="3"></colgroup>
@@ -27,14 +30,23 @@
         {% set c = row.configuration %}
         <tr>
             <th scope="row">
-                {% if c %}Configuration #{{ c.id }}{% else %}Template #{{ t.id }}{% endif %}
+                {% if c and row.can_open_configuration %}
+                    <a class="work-item-link" href="{{ url_for('template_versions.view_configuration', configuration_id=c.id) }}">Configuration #{{ c.id }}</a>
+                {% elif c %}
+                    Configuration #{{ c.id }}
+                {% else %}
+                    Template #{{ t.id }}
+                {% endif %}
                 {% if row.academy_name %}<small>{{ row.academy_name }}</small>{% endif %}
                 <small>{{ display_utc(row.submitted_at) }}</small>
             </th>
             <td class="work-reason">{{ row.reason or '—' }}</td>
             <td>{% if row.progress is not none %}
-                <progress max="100" value="{{ row.progress }}" aria-label="Completed stages">{{ row.progress }}%</progress>
+                <progress max="100" value="{{ row.progress }}" aria-label="Workflow Progress">{{ row.progress }}%</progress>
                 <span>{{ row.progress }}%</span>
+                {% if row.closed_rejected %}
+                    <small>Closed - rejected</small>
+                {% endif %}
                 {% else %}N/A{% endif %}
             </td>
             {{ stage((t.template_type|upper) ~ ' v' ~ t.version ~ (' · #' ~ t.id if c and t.id is not none else ''), t.created_at, 'green') }}

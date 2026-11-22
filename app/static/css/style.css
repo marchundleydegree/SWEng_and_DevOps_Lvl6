@@ -628,11 +628,32 @@ footer {
 .work-table tbody th small, .work-stage small { display: block; margin-top: .25rem; }
 .work-reason { min-width: 10rem; max-width: 20rem; overflow-wrap: anywhere; }
 .work-table progress { display: block; width: 5rem; margin-bottom: .25rem; }
-.work-stage { min-width: 7rem; padding: .45rem .55rem; border: 1px solid currentColor; border-radius: .25rem; }
+.work-table .work-item-link { color: inherit; text-decoration: underline; }
+.work-stage-cell { position: relative; padding-inline-end: 1.65rem; }
+.work-stage {
+    box-sizing: border-box;
+    inline-size: 8.75rem;
+    block-size: 6.75rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: .45rem .55rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+}
+.work-stage-arrow {
+    position: absolute;
+    inset-inline-end: .35rem;
+    inset-block-start: 3rem;
+    color: #475569;
+    line-height: 1;
+}
+.work-stage-cell:last-child .work-stage-arrow { display: none; }
 .work-amber { background: #fff0bd; color: #624000; }
 .work-red   { background: #ffe1e1; color: #8b1c1c; }
 .work-green { background: #d9f4e2; color: #175431; }
 .work-grey  { background: #edf0f3; color: #354152; }
+
+.stored-powershell { max-inline-size: 100%; overflow-x: auto; }
 
 /* ========================================
    Responsive Layout

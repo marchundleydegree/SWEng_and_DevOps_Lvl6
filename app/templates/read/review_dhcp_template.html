@@ -2,13 +2,21 @@
 {% block content %}
 {% if record %}
 <h2>Review DHCP template revision {{ record.version }}</h2>
+{% include 'read/_dhcp_correction_source.html' %}
 <p>Created by user {{ record.creator_id }}. Review this exact JSON before approving it for site generation.</p>
 <p><strong>Update/Creation Reason:</strong> {{ record.change_reason or '—' }}</p>
 <pre>{{ record.body }}</pre>
+<p>Approving this revision queues pending configurations for all enabled academies. Each configuration still needs independent review.</p>
 <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="original_token" value="{{ stamp }}">
-    <button type="submit" class="btn btn-primary">Approve this template revision</button>
+    {% if decision_error %}
+        <p role="alert">{{ decision_error }}</p>
+    {% endif %}
+    <label for="rejection_reason">Rejection reason (required for Reject)</label>
+    <input id="rejection_reason" name="rejection_reason" maxlength="500" value="{{ rejection_reason | default('') }}">
+    <button type="submit" name="decision" value="approve" class="btn btn-primary">Approve this template revision</button>
+    <button type="submit" name="decision" value="reject">Reject this template revision</button>
 </form>
 <p><a href="{{ url_for('template_versions.dhcp_review_queue') }}">Back to review queue</a></p>
 {% else %}

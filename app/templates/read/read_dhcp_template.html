@@ -1,16 +1,33 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>DHCP template · revision {{ record.version }} · {{ record.status }}</h2>
-{% if structured and record.status == 'draft' %}
-<p><a href="{{ url_for('template_versions.edit_dhcp_template', template_id=record.id) }}">Edit draft</a></p>
+{% include 'read/_dhcp_correction_source.html' %}
 
-{% elif structured and record.status == 'approved' %}
-<p><a href="{{ url_for('template_versions.preview_site_dhcp', template_id=record.id) }}">Generate Site configuration preview</a></p>
-<p><a href="{{ url_for('template_versions.revise_dhcp_template', template_id=record.id) }}">Create new revision</a></p>
-{% else %}
-<p>This template cannot be edited by the structured editor. <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create a structured DHCP draft</a>.</p>
+{% if record.status == 'rejected' %}
+    <p><strong>Rejection reason:</strong> {{ record.rejection_reason }}</p>
+    <p><strong>Rejected by : </strong> {{ reviewer_email or 'Unknown account' }}</p>
+    <p><strong>Rejected at (UTC):</strong> {{ display_utc(record.rejected_at) }}</p>
+    {% if structured and current_user.role == 'admin' %}
+        <p><a href="{{ url_for('template_versions.correct_dhcp_template', template_id=record.id) }}">Create corrected draft</a></p>
+    {% endif %}
+{% elif current_user.role == 'admin' %}
+    
+    {% if structured and record.status == 'draft' %}
+    <p><a href="{{ url_for('template_versions.edit_dhcp_template', template_id=record.id) }}">Edit draft</a></p>
+
+    {% elif structured and record.status == 'approved' %}
+    <p><a href="{{ url_for('template_versions.preview_site_dhcp', template_id=record.id) }}">Generate Site configuration preview</a></p>
+    <p><a href="{{ url_for('template_versions.revise_dhcp_template', template_id=record.id) }}">Create new revision</a></p>
+    {% else %}
+    <p>This template cannot be edited by the structured editor. <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create a structured DHCP draft</a>.</p>
+    {% endif %}
 {% endif %}
 <p><strong>Update/Creation Reason:</strong> {{ record.change_reason or '—' }}</p>
 <pre>{{ record.body }}</pre>
-<p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
+
+{% if current_user.role == 'admin' %}
+    <p><a href="{{ url_for('template_versions.list_templates') }}">Back to templates</a></p>
+{% else %}
+<p><a href="{{ url_for('template_versions.dhcp_review_queue') }}">Back to review queue</a></p>
+{% endif %}
 {% endblock %}

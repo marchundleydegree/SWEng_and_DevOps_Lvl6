@@ -4,13 +4,13 @@
 <p>Academy: {{ candidate.provenance.academy_name }} (site octet {{ candidate.provenance.site_octet }})</p>
 <p>Template: {{ candidate.provenance.template_type|upper }} revision {{ candidate.provenance.template_version }}</p>
 <p>Template change reason: {{ candidate.provenance.template_change_reason or '—' }}</p>
-<p>Submitted by user {{ candidate.submitter_id }} at {{ display_utc(candidate.created_at) }} UTC.</p>
+<p>Submitted by {{ actor_labels.get(candidate.submitter_id, 'Unknown account') }} at {{ display_utc(candidate.created_at) }} UTC.</p>
 {% if candidate.decided_at %}
-<p>Decision recorded by user {{ candidate.reviewer_id }} at {{ display_utc(candidate.decided_at) }} UTC.</p>
+<p>Decision recorded by {{ actor_labels.get(candidate.reviewer_id, 'Unknown account') }} at {{ display_utc(candidate.decided_at) }} UTC.</p>
 {% endif %}
 {% if candidate.rejection_reason %}<p>Rejection reason: {{ candidate.rejection_reason }}</p>{% endif %}
 {% if candidate.applied_at %}
-<p>Applied confirmation: user {{ candidate.applied_by_id }}, {{ display_utc(candidate.applied_at) }} UTC.</p>
+<p>Applied confirmation: {{ actor_labels.get(candidate.applied_by_id, 'Unknown account') }} at {{ display_utc(candidate.applied_at) }} UTC.</p>
 {% endif %}
 
 {% if current_user.role in ['admin', 'engineer'] %}

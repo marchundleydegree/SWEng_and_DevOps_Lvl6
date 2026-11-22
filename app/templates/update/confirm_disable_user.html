@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Disable account</h2>
+<p>Disable {{ target.email }} ({{ target.role|capitalize }})? This removes access and preserves the account's history.</p>
+<form method="post" action="{{ url_for('users.disable_user', user_id=target.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p><label><input type="checkbox" name="confirm_disable" value="yes" required>
+        Confirm disabling this account</label></p>
+    <button type="submit" class="btn btn-primary">Disable account</button>
+    <a href="{{ url_for('users.list_users') }}">Cancel</a>
+</form>
+{% endblock %}

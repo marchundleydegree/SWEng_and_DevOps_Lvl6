@@ -27,7 +27,8 @@
     input[name="start_octet"].octet-derived {border-inline-start: 0.25rem solid #287568;}
     input[name="start_octet"][required] {border: 2px solid #b42318;}
 </style>
-<h2>{{ {'new': 'Create DHCP draft', 'edit': 'Edit DHCP draft', 'revise': 'Create new DHCP revision'}[mode] }}</h2>
+<h2>{{ {'new': 'Create DHCP draft', 'edit': 'Edit DHCP draft', 'revise': 'Create new DHCP revision', 'correct': 'Create corrected DHCP Draft'}[mode] }}</h2>
+{% include 'read/_dhcp_correction_source.html' %}
 <p><code>x</code> is the academy’s site octet. It is filled in when generating a site configuration.</p>
 {% if problem %}<p class="alert alert-danger" role="alert">{{ problem }}</p>{% endif %}
 <form id="dhcp-editor" method="post" data-max-rows="{{ max_rows }}" data-preview="{{ url_for('template_versions.preview_dhcp_template') }}">

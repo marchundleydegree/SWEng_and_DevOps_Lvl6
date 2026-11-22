@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Import required items to work with data and other app items
 from flask import Flask, render_template, request, url_for
-from flask_login import LoginManager
+from flask_login import LoginManager, logout_user
 from flask_wtf.csrf import CSRFProtect
 from database.dbconfig import db, configure_database
 from database.models import User
@@ -48,13 +48,20 @@ login_manager.login_view = 'auth.login' #redirect here if not logged in
 login_manager.login_message = 'Please log in to access this page'
 login_manager.login_message_category = 'info'
 
-# Placeholder until a User database model is implemented
 @login_manager.user_loader
 def load_user(user_id):
     try:
         return db.session.get(User, int(user_id))
     except (ValueError, TypeError):
         return None
+
+@app.before_request
+def end_disabled_user_session():
+    from flask_login import current_user
+
+    if getattr(current_user, "enabled", None) is False:
+        logout_user()
+
 # endregion app setup
 
 

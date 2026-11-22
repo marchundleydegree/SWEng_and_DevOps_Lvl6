@@ -9,6 +9,19 @@ from werkzeug.security import (
 
 from database.dbconfig import db
 
+# Define SQL expressions for use with templates
+TEMPLATE_STATUS_CHECK = "status IN ('draft', 'approved', 'rejected')"
+TEMPLATE_DECISION_CHECK = (
+    "(status = 'draft' AND reviewer_id IS NULL AND approved_at IS NULL "
+    "AND rejected_at IS NULL AND rejection_reason IS NULL) OR "
+    "(status = 'approved' AND reviewer_id IS NOT NULL AND reviewer_id <> creator_id "
+    "AND approved_at IS NOT NULL AND rejected_at IS NULL AND rejection_reason IS NULL) OR "
+    "(status = 'rejected' AND reviewer_id IS NOT NULL AND reviewer_id <> creator_id "
+    "AND approved_at IS NULL AND rejected_at IS NOT NULL AND rejection_reason IS NOT NULL "
+    "AND length(trim(rejection_reason)) BETWEEN 1 AND 500)"
+)
+# End defining SQL Expressions
+
 
 class User(UserMixin, db.Model):
 
@@ -138,6 +151,13 @@ class TemplateVersion(db.Model):
     status = db.Column(db.String(16), nullable=False, default="draft")
     reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     approved_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    rejected_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    rejection_reason = db.Column(db.String(500), nullable=True)
+    corrects_template_id = db.Column(
+        db.Integer,
+        db.ForeignKey("template_versions.id", name="fk_template_corrects_template", ondelete="RESTRICT"),
+        nullable=True,
+    )
     created_at = db.Column(
         db.DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -152,16 +172,8 @@ class TemplateVersion(db.Model):
             name="check_template_type_key",
         ),
         db.CheckConstraint("length(body) > 0", name="check_template_body_not_empty"),
-                db.CheckConstraint(
-            "status IN ('draft', 'approved')",
-            name="check_template_status",
-        ),
-        db.CheckConstraint(
-            "(status = 'draft' AND reviewer_id IS NULL AND approved_at IS NULL) OR "
-            "(status = 'approved' AND reviewer_id IS NOT NULL AND "
-            "reviewer_id <> creator_id AND approved_at IS NOT NULL)",
-            name="check_template_approval_details",
-        ),
+        db.CheckConstraint(TEMPLATE_STATUS_CHECK, name="check_template_status"),
+        db.CheckConstraint(TEMPLATE_DECISION_CHECK, name="check_template_approval_details"),        
     )
 
 

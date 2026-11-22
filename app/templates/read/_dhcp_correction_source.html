@@ -1,0 +1,7 @@
+{% if source %}
+<aside class="alert alert-warning" aria-label="Correction of rejected revision">
+    <strong>Correction of rejected DHCP revision {{ source.version }}.</strong>
+    <a href="{{ url_for('template_versions.view_dhcp_template', template_id=source.id) }}">Open the rejected source and its rejection reason</a>.
+    This correction may not reflect the current estate configuration. The portal has not validated it against the live estate.
+</aside>
+{% endif %}
