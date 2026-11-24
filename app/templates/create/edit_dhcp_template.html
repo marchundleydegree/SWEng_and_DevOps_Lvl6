@@ -18,6 +18,10 @@
         <small class="octet-source">Defaults to the VLAN ID if suitable value; edit to override.</small>
     </label>
     <small class="address-hint">10.x.y.z</small>
+    <label>Custom DHCP exclusions (optional)
+        <input name="custom_exclusions" type="text" maxlength="1200" value="{{ row.custom_exclusions }}">
+        <small>Use comma-separated addresses or ranges, e.g. <code>10.x.128.10, 10.x.128.20-10.x.128.25</code>. Replace 128 with an octet allocated to this VLAN.</small>
+    </label>    
     <p class="row-error" aria-live="polite"{% if not error %} hidden{% endif %}>{{ error }}</p>
     <button type="button" class="remove-vlan">Remove VLAN</button>
 </fieldset>
@@ -47,7 +51,7 @@
 <h3>Template preview</h3>
 <p id="preview-status" role="status"></p>
 <div id="dhcp-preview">{% include 'create/_dhcp_template_preview.html' %}</div>
-<template id="vlan-row-template">{{ vlan_row({'name': '', 'vlan_id': '', 'client_count': '', 'lease_days': '', 'start_octet': ''}) }}</template>
+<template id="vlan-row-template">{{ vlan_row({'name': '', 'vlan_id': '', 'client_count': '', 'lease_days': '', 'start_octet': '', 'custom_exclusions': ''}) }}</template>
 <script>
 (() => {
     const form = document.getElementById('dhcp-editor');

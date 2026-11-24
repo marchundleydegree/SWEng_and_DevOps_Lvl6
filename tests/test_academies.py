@@ -143,7 +143,7 @@ def test_deactivate_confirm_cancel_and_reactivate(client, app):
     assert academy_record(app, 80)["enabled"] is True
 
     token = csrf_token(client, deactivate)
-    assert client.post(deactivate, data={"csrf_token": token}).status_code == 302
+    assert client.post(deactivate, data={"csrf_token": token}).status_code == 302    
     disabled = academy_record(app, 80)
     assert disabled["id"] == academy_id
     assert disabled["octet"] == 80
@@ -154,7 +154,9 @@ def test_deactivate_confirm_cancel_and_reactivate(client, app):
     assert academy_record(app, 80)["id"] == academy_id
 
     token = csrf_token(client, detail)
-    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
+    response = client.post(reactivate, data={"csrf_token": token})
+    assert response.status_code == 303
+    assert response.location == detail
     restored = academy_record(app, 80)
     assert restored["id"] == academy_id
     assert restored["octet"] == 80
@@ -245,8 +247,10 @@ def test_repeated_status_requests_do_not_toggle(client, app):
     assert academy_record(app, 84)["enabled"] is False
 
     token = csrf_token(client, detail)
-    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
-    assert client.post(reactivate, data={"csrf_token": token}).status_code == 302
+    for _ in range(2):
+        response = client.post(reactivate, data={"csrf_token": token})
+        assert response.status_code == 303
+        assert response.location == detail
     assert academy_record(app, 84)["enabled"] is True
 
 

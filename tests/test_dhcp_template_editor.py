@@ -10,7 +10,8 @@ PREVIEW = "/template-versions/dhcp/preview"
 def form_data(token, **overrides):
     return {
         "csrf_token": token, "name": "Student", "vlan_id": "128",
-        "client_count": "500", "lease_days": "8", "start_octet": "", **overrides,
+        "client_count": "500", "lease_days": "8", "start_octet": "",
+        "change_reason": "Fictional DHCP regression test", **overrides,
     }
 
 
@@ -32,7 +33,7 @@ def test_dhcp_preview_save_and_edit(client, app):
         row = db.session.scalar(db.select(TemplateVersion))
         template_id = row.id
         from app.routes.template_routes import body_token
-        stamp = body_token(row.body)
+        stamp = body_token(row.body, row.change_reason)
         doc = json.loads(row.body)
         assert doc["templateMetadata"]["version"] == "1.0.0"
         assert doc["authoring"]["vlans"][0]["client_count"] == 500
@@ -85,9 +86,10 @@ def test_revising_approved_dhcp_creates_new_draft(client, app):
         row.reviewer_id = reviewer.id
         row.approved_at = datetime.now(timezone.utc)
         template_id, original = row.id, row.body
+        original_reason = row.change_reason
         db.session.commit()
 
-    fields = form_data(token, original_token=body_token(original), client_count="200")
+    fields = form_data(token, original_token=body_token(original, original_reason), client_count="200")
     url = f"/template-versions/dhcp/{template_id}"
     assert client.post(f"{url}/edit", data=fields).status_code == 409
     assert client.post(f"{url}/revise", data=fields).status_code == 302

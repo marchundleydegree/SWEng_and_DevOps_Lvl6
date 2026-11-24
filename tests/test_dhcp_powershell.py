@@ -1,7 +1,5 @@
 import pytest
 
-from app.operations.dhcp_powershell import render_powershell, resolve_site_plan
-from app.operations.dhcp_template import build_layout, encode_template
 from tests.conftest import create_academy, csrf_token, login
 
 
@@ -13,7 +11,11 @@ VLAN_ROWS = [
 ]
 
 
-def test_saved_layout_resolves_per_site_and_renders_new_scopes_only():
+def test_saved_layout_resolves_per_site_and_renders_new_scopes_only(app):
+    from app.operations.dhcp_powershell import render_powershell, resolve_site_plan
+    from app.operations.dhcp_template import build_layout, encode_template
+
+
     layout, _, errors = build_layout(VLAN_ROWS)
     assert not errors
     body = encode_template(layout, 1)
@@ -38,6 +40,7 @@ def test_saved_layout_resolves_per_site_and_renders_new_scopes_only():
 
 
 def test_site_preview_uses_enabled_academy_record(client, app):
+    from app.routes.template_routes import body_token
     from database.dbconfig import db
     from database.models import Academy, TemplateVersion
 
@@ -45,22 +48,52 @@ def test_site_preview_uses_enabled_academy_record(client, app):
     assert create_academy(client, "Fictional academy", "8").status_code == 302
     new = "/template-versions/dhcp/new"
     token = csrf_token(client, new)
-    assert client.post(new, data={**VLAN_ROWS[0], "csrf_token": token}).status_code == 302
+    assert client.post(new, data={
+        **VLAN_ROWS[0], "csrf_token": token,
+        "change_reason": "Fictional site preview regression test",
+    }).status_code == 302
     with app.app_context():
         academy_id = db.session.scalar(db.select(Academy)).academy_id
         draft = db.session.scalar(db.select(TemplateVersion))
         draft_id, body_before = draft.id, draft.body
+        stamp = body_token(draft.body, draft.change_reason)
 
     preview = f"/template-versions/dhcp/{draft_id}/site-preview"
-    response = client.post(preview, data={"academy_id": academy_id, "csrf_token": token})
+    form = {"academy_id": str(academy_id), "csrf_token": token}
+    response = client.post(preview, data=form)
+    assert response.status_code == 409
+    assert b"Site generation requires a peer-approved structured DHCP template." in response.data
+    assert b"Add-DhcpServerv4Scope" not in response.data
+
+    logout_token = csrf_token(client, "/")
+    assert client.post("/auth/logout", data={"csrf_token": logout_token}).status_code == 302
+
+    assert login(client, "engineer").status_code == 302
+    review = f"/template-versions/dhcp/{draft_id}/review"
+    reviewer_token = csrf_token(client, review)
+    response = client.post(review, data={
+        "csrf_token": reviewer_token, "original_token": stamp, "decision": "approve",
+    })
+    assert response.status_code == 302
+
+    logout_token = csrf_token(client, "/")
+    assert client.post("/auth/logout", data={"csrf_token": logout_token}).status_code == 302
+    assert login(client, "admin").status_code == 302
+    form["csrf_token"] = csrf_token(client, preview)
+
+    response = client.post(preview, data=form)
     assert response.status_code == 200
-    assert b"10.8.129.254" in response.data and b"DRAFT PREVIEW" in response.data
+    assert b"10.8.129.254" in response.data
+    assert b"DRAFT SITE CONFIGURATION" in response.data
     with app.app_context():
-        assert db.session.get(TemplateVersion, draft_id).body == body_before
+        approved = db.session.get(TemplateVersion, draft_id)
+        assert approved.status == "approved"
+        assert approved.reviewer_id is not None and approved.reviewer_id != approved.creator_id
+        assert approved.body == body_before
         db.session.get(Academy, academy_id).enabled = False
         db.session.commit()
 
-    response = client.post(preview, data={"academy_id": academy_id, "csrf_token": token})
+    response = client.post(preview, data=form)
     assert response.status_code == 400
     assert b"Select an enabled academy" in response.data
     assert b"Add-DhcpServerv4Scope" not in response.data

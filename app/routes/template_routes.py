@@ -189,6 +189,8 @@ def dhcp_builder():
 def read_dhcp_form():
     columns = [request.form.getlist(field) for field in FIELDS]
     count = len(columns[0])
+    if 1 <= count <= MAX_ROWS and "custom_exclusions" not in request.form:
+        columns[FIELDS.index("custom_exclusions")] = [""] * count
     if not 1 <= count <= MAX_ROWS or any(len(column) != count for column in columns):
         raise ValueError(f"Supply between 1 and {MAX_ROWS} complete VLAN rows.")
     return [dict(zip(FIELDS, values)) for values in zip(*columns)]

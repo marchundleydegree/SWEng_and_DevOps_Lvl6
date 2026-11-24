@@ -8,9 +8,11 @@
     <tbody>{% for scope in group.scopes %}
         <tr>
             <td>{{ relative(scope.network) }}</td>
-            <td>{{ relative(scope.start_range) }}–{{ relative(scope.end_range) }}</td>
+            <td>{{ relative(scope.start_range) }}-{{ relative(scope.end_range) }}</td>
             <td>{{ relative(scope.gateway) }}</td>
-            <td>{{ relative((scope.excluded_dns + scope.excluded_standard_hosts) | join(', ')) or 'None' }}</td>
+            <td>{% for item in scope.exclusions %}
+                    {{ relative(item.start) }}{% if item.start != item.end %}-{{ relative(item.end) }}{% endif %}{{ ', ' if not loop.last }}
+                {% else %}None{% endfor %}</td>
             <td>{{ scope.leaseable_capacity }}</td>
         </tr>
     {% endfor %}</tbody>
