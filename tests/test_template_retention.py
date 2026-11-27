@@ -1,16 +1,15 @@
 import pytest
 
-from app.operations.template_retention import (
-    RetentionRevision, has_dependent_draft,
-    legacy_template_candidates, plan_template_deletion
-)
+pytestmark = pytest.mark.usefixtures("app")
 
 
 def dhcp(version, status="approved", source=None):
+    from app.operations.template_retention import RetentionRevision
     return RetentionRevision(100 + version, "dhcp", version, status, source)
 
 
 def candidates(*rows):
+    from app.operations.template_retention import legacy_template_candidates
     return legacy_template_candidates(rows, template_type="dhcp")
 
 
@@ -38,6 +37,7 @@ def test_keeps_full_explicit_chain_but_not_unrelated_rejection():
 
 
 def test_gaps_and_other_types_do_not_affect_protection():
+    from app.operations.template_retention import RetentionRevision, legacy_template_candidates
     history = [dhcp(v) for v in (2, 4, 7, 12)]
     history.extend(RetentionRevision(v, "dns", v, "approved") for v in (1, 3, 6))
     assert candidates(*history) == {102}
@@ -56,6 +56,7 @@ def test_missing_protected_source_blocks_assessment():
         candidates(dhcp(7, source=106))
 
 def test_draft_blocks_deletion_of_otherwise_eligible_source():
+    from app.operations.template_retention import has_dependent_draft
     history = [dhcp(7), dhcp(8, "rejected"), dhcp(9)]
     linked_draft = dhcp(10, "draft", 108)
     assert candidates(*history, linked_draft) == {108}
@@ -65,6 +66,7 @@ def test_draft_blocks_deletion_of_otherwise_eligible_source():
 
 @pytest.mark.parametrize("selected_id", [106, 107])
 def test_eligible_linked_pair_forms_one_batch_from_either_end(selected_id):
+    from app.operations.template_retention import plan_template_deletion
     history = [
         dhcp(5), dhcp(6, "rejected"), dhcp(7, source=106),
         dhcp(9), dhcp(10), dhcp(12),
@@ -75,6 +77,7 @@ def test_eligible_linked_pair_forms_one_batch_from_either_end(selected_id):
 
 
 def test_draft_link_to_one_member_blocks_whole_batch():
+    from app.operations.template_retention import plan_template_deletion
     history = [
         dhcp(6, "rejected"), dhcp(7, source=106), dhcp(9),
         dhcp(10), dhcp(12), dhcp(13, "draft", 106),
