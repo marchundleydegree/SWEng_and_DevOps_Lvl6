@@ -8,7 +8,7 @@
     <caption>Template versions — dates and times in UTC</caption>
     <thead><tr>
         <th>Type</th><th>Version</th><th>Update/Creation Reason</th><th>Status</th>
-        <th>Submitted by</th><th>Submission Date</th><th>Approved By</th><th>Status Date</th>
+        <th>Submitted by</th><th>Submission Date</th><th>Approved By</th><th>Status Date</th><th>Actions</th>
     </tr></thead>
     <tbody>
     {% for item in templates %}
@@ -26,6 +26,9 @@
                     else item.approved_at if item.status == 'approved' 
                     else item.created_at) 
                 }}</td>
+            <td>{% if item.id in deletion_candidates %}
+                <a href="{{ url_for('template_versions.delete_legacy_template', template_id=item.id) }}">Check deletion</a>
+                {% else %}—{% endif %}</td>                
         </tr>
     {% endfor %}
     </tbody>

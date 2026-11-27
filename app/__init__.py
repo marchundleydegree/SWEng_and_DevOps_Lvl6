@@ -24,16 +24,26 @@ app = Flask(__name__)
 csrf = CSRFProtect(app)
 
 #environment variable approach, defaults to string if not found
-SECRET_KEY = os.environ.get('SECRET_KEY', 'Not-very-secret-key-change-in-production')
-app.config['SECRET_KEY'] = SECRET_KEY
+hosted = os.getenv('PORTAL_HOSTED', '').lower() == 'true' or os.getenv('RENDER') == 'true'
+local_secret = 'Not-very-secret-key-change-in-production'
+secret_key = os.environ.get('SECRET_KEY', local_secret)
+if hosted:
+    if secret_key == local_secret or len(secret_key.strip()) < 32:
+        raise RuntimeError('Hosted mode requires a generated SECRET_KEY.')
+    if not os.getenv('DATABASE_URL', '').startswith(
+        ('postgresql://', 'postgres://', 'postgresql+psycopg2://')
+    ):
+        raise RuntimeError('Hosted mode requires a PostgreSQL DATABASE_URL.')
 
-# Public account registration disabled by default
-app.config['ALLOW_REGISTRATION'] = (os.environ.get('ALLOW_REGISTRATION', 'false').lower() == 'true')
-
-# Session security
+app.config['SECRET_KEY'] = secret_key
+app.config['ALLOW_REGISTRATION'] = (
+    not hosted and os.getenv('ALLOW_REGISTRATION', 'false').lower() == 'true'
+)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-app.config['SESSION_COOKIE_SECURE'] = (os.environ.get('SESSION_COOKIE_SECURE', 'false').lower() == 'true')
+app.config['SESSION_COOKIE_SECURE'] = (
+    hosted or os.getenv('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+)
 
 
 # Initialise database
@@ -117,6 +127,8 @@ def init_db_command():
 @app.cli.command("seed-db")
 def seed_db_command():
     """Populate demonstration users."""
+    if hosted:
+        raise click.ClickException('Demonstration seeding is disabled in hosted mode.')
     from app.database_init import init_database
     try:
         result = init_database(seed=True)
@@ -127,6 +139,47 @@ def seed_db_command():
         f"{result['created']} created, "
         f"{result['skipped']} skipped."
     )
+
+
+@app.cli.command('bootstrap-admin')
+def bootstrap_admin_command():
+    """Create the first administrator in an empty hosted user table."""
+    from email_validator import EmailNotValidError, validate_email
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+
+    if not hosted:
+        raise click.ClickException('This bootstrap command is for hosted PostgreSQL only.')
+
+    try:
+        db.session.execute(text('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE'))
+        active_admin = db.session.scalar(db.select(User.id).where(
+            User.role == 'admin', User.enabled.is_(True),
+        ).limit(1))
+        if active_admin is not None:
+            click.echo('An enabled admin already exists.')
+            return
+        if db.session.scalar(db.select(User.id).limit(1)) is not None:
+            raise click.ClickException('User table is not empty; bootstrap refused.')
+
+        email = os.getenv('BOOTSTRAP_ADMIN_EMAIL', '').strip().lower()
+        password = os.getenv('BOOTSTRAP_ADMIN_PASSWORD', '')
+        try:
+            email = validate_email(email, check_deliverability=False, test_environment=True).normalized
+        except EmailNotValidError:
+            raise click.ClickException('Provide a valid bootstrap email.') from None
+        if len(email) > 255 or not 12 <= len(password) <= 128:
+            raise click.ClickException('Check the bootstrap email length and use a 12–128 character password.')
+
+        account = User(email=email, role='admin', enabled=True)
+        account.set_password(password)
+        db.session.add(account)
+        db.session.commit()
+        click.echo('Initial admin created.')
+    except SQLAlchemyError:
+        raise click.ClickException('Bootstrap failed. Check the hosted database and schema.') from None
+    finally:
+        db.session.rollback()
 
 
 # endregion database commands

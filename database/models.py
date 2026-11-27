@@ -182,7 +182,7 @@ class Configuration(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     academy_id = db.Column(db.Integer, db.ForeignKey("academies.academy_id"), nullable=False)
-    template_id = db.Column(db.Integer, db.ForeignKey("template_versions.id"), nullable=False)
+    template_id = db.Column(db.Integer, db.ForeignKey("template_versions.id"), nullable=True)
     submitter_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     status = db.Column(db.String(16), nullable=False, default="pending")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False,

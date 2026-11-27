@@ -1,0 +1,34 @@
+env:
+  contexts:
+    - name: portal-ci
+      urls:
+        - http://127.0.0.1:8000
+  parameters:
+    failOnError: true
+    failOnWarning: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: requestor
+    requests:
+      - url: http://127.0.0.1:8000/
+        method: GET
+        responseCode: 200
+      - url: http://127.0.0.1:8000/auth/login
+        method: GET
+        responseCode: 200
+      - url: http://127.0.0.1:8000/health
+        method: GET
+        responseCode: 200
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/reports
+      reportFile: portal-passive.html
+      reportTitle: Portal passive check — public routes only
+      displayReport: false

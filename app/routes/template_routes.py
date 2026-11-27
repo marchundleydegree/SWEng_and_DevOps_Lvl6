@@ -6,10 +6,14 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import aliased, load_only
 from hashlib import sha256
 from datetime import datetime, timezone
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from sqlalchemy import text
+
 
 from app.routes.decorators import admin_required, engineer_required, role_required
 from app.operations.dhcp_template import FIELDS, LEASE_CHOICES, MAX_ROWS, build_layout, editor_rows, encode_template
 from app.operations.dhcp_powershell import render_powershell, resolve_site_plan
+from app.operations.template_retention import plan_template_deletion
 from database.dbconfig import db
 from database.models import Academy, Configuration, TemplateVersion, User
 
@@ -59,10 +63,101 @@ def list_templates():
     emails = dict(db.session.execute(
         db.select(User.id, User.email).where(User.id.in_(ids))
     ).all())
+    from app.operations.template_retention import legacy_template_candidates
+    deletion_candidates = set()
+    for type_key in {row.template_type for row in templates}:
+        try:
+            deletion_candidates.update(legacy_template_candidates(templates, template_type=type_key))
+        except ValueError:
+            current_app.logger.warning("Cannot assess template deletion for type %s", type_key)
     return render_template(
         "read/read_template_versions.html", templates=templates,
         emails=emails, display_utc=display_utc,
+        deletion_candidates=deletion_candidates
     )
+
+def lock_template_deletion():
+    dialect = db.session.get_bind().dialect.name
+    if dialect == "postgresql":
+        db.session.execute(text("LOCK TABLE template_versions IN SHARE ROW EXCLUSIVE MODE"))
+    elif dialect == "sqlite":
+        db.session.execute(text("UPDATE template_versions SET id = id WHERE 1 = 0"))
+    else:
+        raise ValueError("Template deletion is not supported on this database")
+
+
+@template_bp.route("/<int:template_id>/delete", methods=["GET", "POST"])
+@login_required
+@admin_required
+def delete_legacy_template(template_id):
+    if not is_enabled_role(current_user, "admin"):
+        abort(403)
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt="legacy-template-delete")
+    submitting = request.method == "POST"
+    try:
+        if submitting:
+            lock_template_deletion()
+        history = db.session.scalars(db.select(TemplateVersion).options(load_only(
+            TemplateVersion.id, TemplateVersion.template_type, TemplateVersion.version,
+            TemplateVersion.status, TemplateVersion.corrects_template_id,
+        )).execution_options(populate_existing=True)).all()
+        by_id = {row.id: row for row in history}
+        selected = by_id.get(template_id)
+        if selected is None:
+            db.session.rollback()
+            abort(409 if submitting else 404)
+        batch = plan_template_deletion(
+            history, template_type=selected.template_type, candidate_id=template_id,
+        )
+        members = [by_id[row_id] for row_id in batch]
+        expected = {
+            "admin": current_user.id, "selected": template_id,
+            "type": selected.template_type,
+            "batch": [[row.id, row.version, row.status, row.corrects_template_id]
+                      for row in members],
+        }
+        if not submitting:
+            return render_template("update/confirm_delete_template.html", members=members,
+                                   token=signer.dumps(expected))
+
+        try:
+            confirmed = signer.loads(request.form.get("batch_token", ""), max_age=600)
+        except BadSignature:
+            confirmed = None
+        if confirmed != expected:
+            db.session.rollback()
+            flash("The confirmation expired or the batch changed. Review it again.", "warning")
+            return redirect(url_for("template_versions.delete_legacy_template",
+                                    template_id=template_id), code=303)
+
+        configs = db.session.scalars(db.select(Configuration).options(load_only(
+            Configuration.id, Configuration.template_id, Configuration.provenance,
+        )).where(Configuration.template_id.in_(batch))).all()
+        for config in configs:
+            source = by_id[config.template_id]
+            snapshot = config.provenance
+            if not isinstance(snapshot, dict) or (
+                snapshot.get("template_id"), snapshot.get("template_type"),
+                snapshot.get("template_version"),
+            ) != (source.id, source.template_type, source.version):
+                raise ValueError("A generated configuration lacks matching source provenance")
+        for config in configs:
+            config.template_id = None
+        db.session.flush()
+        for member in members:
+            db.session.delete(member)
+            db.session.flush()  # Child first for the restrictive self-reference.
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        abort(409, description=str(error))
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        current_app.logger.exception("Legacy template deletion did not complete")
+        abort(409, description="Nothing was deleted. Reopen the template list and retry.")
+    flash(f"Deleted {len(batch)} template revision(s). Generated configurations were kept.", "success")
+    return redirect(url_for("template_versions.list_templates"), code=303)
+
 
 def save_new_template(template_type, body_for_revision, change_reason, * , corrects_template_id=None):
     creator_id = int(current_user.get_id())

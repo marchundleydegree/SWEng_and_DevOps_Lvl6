@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Confirm legacy template deletion</h2>
+<p>These revisions will be deleted together. Generated configurations and their review history will be kept.</p>
+<ul>
+{% for row in members %}
+    <li>{{ row.template_type }} revision {{ row.version }} ({{ row.status }})</li>
+{% endfor %}
+</ul>
+<form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="batch_token" value="{{ token }}">
+    <button type="submit">Delete this batch</button>
+    <a href="{{ url_for('template_versions.list_templates') }}">Cancel</a>
+</form>
+{% endblock %}
