@@ -16,10 +16,12 @@
 {% if current_user.role in ['admin', 'engineer'] %}
     <h3>Stored PowerShell</h3>
     <pre>{{ candidate.output_text }}</pre>
-    {% if candidate.status == 'pending' and not academy_enabled %}
+    {% if candidate.status == 'pending' and not source_is_current %}
+    <p>Superseded or source archived — this configuration is retained as history and cannot be reviewed.</p>
+    {% elif candidate.status == 'pending' and not academy_enabled %}
     <p>Review is on hold while the academy is inactive.</p>
     {% endif %}
-    {% if candidate.status == 'pending' and academy_enabled and current_user.id != candidate.submitter_id %}
+    {% if candidate.status == 'pending' and source_is_current and academy_enabled and current_user.id != candidate.submitter_id %}
     <form method="post" action="{{ url_for('template_versions.decide_configuration', configuration_id=candidate.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="rejection-reason">Rejection reason (required for rejection)</label>

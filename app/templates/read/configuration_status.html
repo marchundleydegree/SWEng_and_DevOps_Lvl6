@@ -46,6 +46,8 @@
                 <span>{{ row.progress }}%</span>
                 {% if row.closed_rejected %}
                     <small>Closed - rejected</small>
+                {% elif row.closed_superseded %}
+                    <small>Closed - superseded</small>                    
                 {% endif %}
                 {% else %}N/A{% endif %}
             </td>
@@ -72,6 +74,9 @@
                 {% if c.status == 'rejected' %}
                     {{ stage('Rejected', c.decided_at, 'red') }}
                     {{ stage('Not released', none, 'grey') }}
+                {% elif row.closed_superseded %}
+                    {{ stage('Superseded · not reviewable', none, 'grey') }}
+                    {{ stage('Not released', none, 'grey') }}                    
                 {% elif c.status == 'pending' %}
                     {{ stage('Pending review' if c.academy_enabled else 'On hold · academy inactive', none, 'amber' if c.academy_enabled else 'grey') }}
                     {{ stage('Awaiting review', none, 'grey') }}

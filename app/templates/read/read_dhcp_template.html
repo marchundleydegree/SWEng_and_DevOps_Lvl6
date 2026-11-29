@@ -16,7 +16,11 @@
     <p><a href="{{ url_for('template_versions.edit_dhcp_template', template_id=record.id) }}">Edit draft</a></p>
 
     {% elif structured and record.status == 'approved' %}
+    {% if source_is_current %}
     <p><a href="{{ url_for('template_versions.preview_site_dhcp', template_id=record.id) }}">Generate Site configuration preview</a></p>
+    {% else %}
+    <p>This revision is superseded. Use the current approved DHCP revision to generate a configuration.</p>
+    {% endif %}
     <p><a href="{{ url_for('template_versions.revise_dhcp_template', template_id=record.id) }}">Create new revision</a></p>
     {% else %}
     <p>This template cannot be edited by the structured editor. <a href="{{ url_for('template_versions.new_dhcp_template') }}">Create a structured DHCP draft</a>.</p>

@@ -76,14 +76,14 @@ def list_templates():
         deletion_candidates=deletion_candidates
     )
 
-def lock_template_deletion():
+def lock_template_workflow():
     dialect = db.session.get_bind().dialect.name
     if dialect == "postgresql":
         db.session.execute(text("LOCK TABLE template_versions IN SHARE ROW EXCLUSIVE MODE"))
     elif dialect == "sqlite":
         db.session.execute(text("UPDATE template_versions SET id = id WHERE 1 = 0"))
     else:
-        raise ValueError("Template deletion is not supported on this database")
+        raise ValueError("Template workflow locking is not supported on this database")
 
 
 @template_bp.route("/<int:template_id>/delete", methods=["GET", "POST"])
@@ -96,7 +96,7 @@ def delete_legacy_template(template_id):
     submitting = request.method == "POST"
     try:
         if submitting:
-            lock_template_deletion()
+            lock_template_workflow()
         history = db.session.scalars(db.select(TemplateVersion).options(load_only(
             TemplateVersion.id, TemplateVersion.template_type, TemplateVersion.version,
             TemplateVersion.status, TemplateVersion.corrects_template_id,
@@ -425,6 +425,7 @@ def view_dhcp_template(template_id):
     return render_template(
         "read/read_dhcp_template.html", record=record,
         structured=editor_rows(record.body, record.version) is not None,
+        source_is_current=dhcp_source_is_current(record.id),
         source=correction_source(record),
         display_utc=display_utc,
         reviewer_email=reviewer.email if reviewer else None
@@ -504,8 +505,9 @@ def review_dhcp_template(template_id):
                 decision_error="Enter a rejection reason of 1–500 characters on one line.",
                 rejection_reason=reason[:500],
             ), 400
-        now = datetime.now(timezone.utc)       
+        now = datetime.now(timezone.utc)
         try:
+            lock_template_workflow()
             result = db.session.execute(
                 db.update(TemplateVersion).where(
                     TemplateVersion.id == template_id,
@@ -662,6 +664,8 @@ def preview_site_dhcp(template_id):
         or editor_rows(record.body, record.version) is None
     ):
         abort(409, description="Site generation requires a peer-approved structured DHCP template.")
+        if not dhcp_source_is_current(record.id):
+            abort(409, description="Use the current approved DHCP revision to generate a configuration.")
     academies = db.session.scalars(
         db.select(Academy).where(Academy.enabled.is_(True))
         .order_by(Academy.academy_name, Academy.academy_id)
@@ -692,6 +696,10 @@ def preview_site_dhcp(template_id):
                 provenance=provenance, output_text=script,
             )
             try:
+                lock_template_workflow()
+                if not dhcp_source_is_current(record.id):
+                    db.session.rollback()
+                    abort(409, description="The template has been superceded. Re-open the current revision.")
                 db.session.add(candidate)
                 db.session.flush()
                 candidate_id = candidate.id
@@ -726,6 +734,26 @@ def is_current_release():
     ).correlate(Configuration).exists()
 
 
+def current_dhcp_source(template_id=Configuration.template_id):
+    source = aliased(TemplateVersion)
+    newer = aliased(TemplateVersion)
+    newer_approval = db.select(newer.id).where(
+        newer.template_type == source.template_type,
+        newer.status == "approved",
+        newer.version > source.version,
+    ).correlate(source).exists()
+    return db.select(source.id).where(
+        source.id == template_id,
+        source.template_type == "dhcp",
+        source.status == "approved",
+        ~newer_approval,
+    ).correlate(Configuration).exists()
+
+
+def dhcp_source_is_current(template_id):
+    return bool(db.session.scalar(db.select(current_dhcp_source(template_id))))
+
+
 def eligible_configuration_reviews(user):
     if not is_enabled_role(user, "admin", "engineer"):
         return []
@@ -733,7 +761,7 @@ def eligible_configuration_reviews(user):
         load_only(Configuration.id, Configuration.academy_id, Configuration.created_at),
     ).join(Academy, Academy.academy_id == Configuration.academy_id).where(
         Configuration.status == "pending", Configuration.submitter_id != user.id,
-        Academy.enabled.is_(True),
+        Academy.enabled.is_(True), current_dhcp_source(),
     ).order_by(Configuration.created_at.desc(), Configuration.id.desc())).all()
 
 
@@ -785,6 +813,7 @@ def view_configuration(configuration_id):
     return render_template(
         "read/read_configuration.html", candidate=candidate,
         academy_enabled=academy.enabled, display_utc=display_utc,
+        source_is_current=(candidate.status == "pending" and dhcp_source_is_current(candidate.template_id)),
         actor_labels=actor_labels,
     )
 
@@ -818,12 +847,17 @@ def decide_configuration(configuration_id):
     original_output = candidate.output_text
     final_output = approve_output_header(original_output) if decision == "approved" else original_output
     try:
+        lock_template_workflow()
+        if not dhcp_source_is_current(candidate.template_id):
+           db.session.rollback()
+           abort(409, description="This configuration's source is superseded or archived. Reload Actions.")
         lock_enabled_academy(candidate.academy_id)
         result = db.session.execute(db.update(Configuration).where(
             Configuration.id == configuration_id,
             Configuration.status == "pending",
             Configuration.submitter_id != current_user.id,
             Configuration.output_text == original_output,
+            current_dhcp_source(),
         ).values(
             status=decision, reviewer_id=current_user.id,
             decided_at=datetime.now(timezone.utc), rejection_reason=reason,
@@ -906,6 +940,7 @@ def configuration_status_board():
         Configuration.id, Configuration.template_id, Configuration.provenance,
         Configuration.status, Configuration.created_at, Configuration.decided_at,
         Configuration.applied_at, is_current_release().label("current"),
+        current_dhcp_source().label("source_is_current"),
         Academy.enabled.label("academy_enabled"),
     ).join(Academy, Academy.academy_id == Configuration.academy_id)).mappings()
 
@@ -927,14 +962,16 @@ def configuration_status_board():
                 "created_at": None, "approved_at": None, "status": None,
             }
         closed_rejected = config["status"] == "rejected"
+        closed_superseded = config["status"] == "pending" and not config["source_is_current"]
         milestones = 4 + int(config["status"] == "approved") + int(config["applied_at"] is not None)
         rows.append({
             "template": template, "configuration": dict(config),
             "reason": snapshot.get("template_change_reason", template.get("change_reason")),
             "academy_name": snapshot.get("academy_name"),
             "submitted_at": config["created_at"], "sort_id": config["id"],
-            "progress": 100 if closed_rejected else round(milestones * 100 / 6),
+            "progress": 100 if closed_rejected or closed_superseded else round(milestones * 100 / 6),
             "closed_rejected": closed_rejected,
+            "closed_superseded": closed_superseded,
             "can_open_configuration": can_open_any_configuration or (
                 is_technician and config["academy_enabled"] and config["current"]
             ),
