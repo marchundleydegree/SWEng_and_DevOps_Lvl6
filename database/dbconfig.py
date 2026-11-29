@@ -9,14 +9,13 @@ def configure_database(app):
     # otherwise default to local SQLite.
     database_url = os.getenv("DATABASE_URL")
 
-    if database_url:
-        # Support older PostgreSQL connection strings
-        if database_url.startswith("postgres://"):
-            database_url = database_url.replace(
-                "postgres://", "postgresql://", 1
-            )
-    else:
+    #The following block resolves the mismatch between local psycopg2 and the Render hosted psycopg3 versions
+    if not database_url:
         database_url = "sqlite:///app.db"
+    elif database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
     app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False

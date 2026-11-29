@@ -23,7 +23,7 @@ def app():
 
     # Fixed test-only destination: never read a development or live DATABASE_URL.
     postgres_url = (
-        "postgresql+psycopg2://portal_test:portal_test_password@"
+        "postgresql://portal_test:portal_test_password@"
         "127.0.0.1:55432/portal_disposable_test"
     )
 
