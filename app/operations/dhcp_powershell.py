@@ -60,7 +60,8 @@ def ps_string(value):
 def ps_list(values):
     return ", ".join(ps_string(value) for value in values)
 
-
+# Compare teh whole subnet rangesd, matching scope on its own would miss any overlap with
+# larger existing subnet
 PREFLIGHT = r"""
 function Get-IPv4Number([System.Net.IPAddress]$Address) {
     $bytes = $Address.GetAddressBytes()

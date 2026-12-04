@@ -77,6 +77,8 @@ def list_templates():
     )
 
 def lock_template_workflow():
+    # SQLITE has no table-level lock here. The UPDATE matches no rows but requests
+    # a write transaction before checking template state
     dialect = db.session.get_bind().dialect.name
     if dialect == "postgresql":
         db.session.execute(text("LOCK TABLE template_versions IN SHARE ROW EXCLUSIVE MODE"))
@@ -723,7 +725,8 @@ def preview_site_dhcp(template_id):
 def is_enabled_role(user, *roles):
     return user.is_authenticated and user.enabled and user.role in roles
 
-
+# A newer template approval blocks the review of an older pending candidate
+# It does not replace the technician release until a newer configuration has been approved
 def is_current_release():
     newer = aliased(Configuration)
     return (Configuration.status == "approved") & ~db.select(newer.id).where(

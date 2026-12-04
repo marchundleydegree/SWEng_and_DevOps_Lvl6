@@ -101,6 +101,7 @@ form.addEventListener('formdata', ({ formData }) => {
     }
 });
 
+    //Cancel old request where possible. Sequence stops a late result from replacing current preview
     function schedulePreview() {
         clearTimeout(timer);
         controller?.abort();

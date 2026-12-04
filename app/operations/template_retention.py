@@ -24,6 +24,8 @@ def legacy_template_candidates(revisions, *, template_type):
         # No approved baseline: do not propose removal of potential source drafts.
         return set()
 
+    # Keep the protected revisions leading to each protected approval
+    # This retains the correction history (3 version rule for visibility)
     protected = {row.id for row in approved[:3]}
     latest_approval = approved[0].version
     for approval in approved[:3]:
